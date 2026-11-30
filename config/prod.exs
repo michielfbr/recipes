@@ -23,6 +23,11 @@ config :cookbook, CookbookWeb.Endpoint,
 # test, which run on plain HTTP.
 config :cookbook, secure_cookies: true
 
+# Requests reach the app through Fly's proxy: take the visitor's IP address from
+# the fly-client-ip header (see CookbookWeb.FlyClientIP), e.g. for the per-IP
+# failed log in limit. Set at compile-time.
+config :cookbook, behind_fly_proxy: true
+
 # Configure Swoosh API Client
 config :swoosh, api_client: Swoosh.ApiClient.Req
 

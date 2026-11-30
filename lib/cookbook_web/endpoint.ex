@@ -19,6 +19,10 @@ defmodule CookbookWeb.Endpoint do
   # Before logging and sessions, so Fly's frequent health checks stay quiet.
   plug CookbookWeb.HealthCheck
 
+  if Application.compile_env(:cookbook, :behind_fly_proxy, false) do
+    plug CookbookWeb.FlyClientIP
+  end
+
   # Serve at "/" the static files from "priv/static" directory.
   #
   # When code reloading is disabled (e.g., in production),
