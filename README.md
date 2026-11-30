@@ -22,6 +22,10 @@ Now you can visit [`localhost:4000`](http://localhost:4000) from your browser.
 
 In production, `DATABASE_URL`, `SECRET_KEY_BASE` and `PHX_HOST` are needed as well. `PHX_HOST` is set in `fly.toml`; the secrets are 1Password references in `.env` (vault `recipes_${OP_ENV}`), synced to Fly with `OP_ENV=production` by the CD workflow on every deploy.
 
+## Deployment
+
+Pushing to the `production` branch deploys to Fly once CI passes. To deploy by hand, use `bin/fly-deploy` (not `fly deploy`): it builds the image with the Elixir/Erlang versions from `mise.toml`, the single place where these versions are set.
+
 Ready to run in production? Please [check our deployment guides](https://hexdocs.pm/phoenix/deployment.html).
 
 ## Learn more

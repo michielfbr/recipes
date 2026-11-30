@@ -17,9 +17,10 @@
 #
 # For finding packages in Debian, search on https://packages.debian.org/.
 
-# Keep in sync with mise.toml and .github/workflows/ci.yml
-ARG ELIXIR_VERSION=1.20.4
-ARG OTP_VERSION=28.3.3
+# Elixir and OTP versions come from mise.toml, passed in as build args by
+# bin/fly-deploy. They have no defaults on purpose, so a build without them fails.
+ARG ELIXIR_VERSION
+ARG OTP_VERSION
 ARG DEBIAN_VERSION=trixie-20261027-slim
 
 ARG BUILDER_IMAGE="docker.io/hexpm/elixir:${ELIXIR_VERSION}-erlang-${OTP_VERSION}-debian-${DEBIAN_VERSION}"

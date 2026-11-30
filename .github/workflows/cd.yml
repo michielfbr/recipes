@@ -44,8 +44,7 @@ jobs:
           OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
 
-      # --ha=false: create a single machine on first deploy (default is 2); no-op afterwards.
       - name: Deploy to Fly
-        run: flyctl deploy --remote-only --ha=false
+        run: bin/fly-deploy --remote-only
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}

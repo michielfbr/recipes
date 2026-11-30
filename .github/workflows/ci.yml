@@ -39,12 +39,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Keep in sync with mise.toml and Dockerfile
       - uses: erlef/setup-beam@v1
         id: beam
         with:
-          elixir-version: "1.20.4"
-          otp-version: "28.3"
+          version-file: mise.toml
+          version-type: strict
 
       - name: Install 1Password CLI
         uses: 1password/install-cli-action@v4
