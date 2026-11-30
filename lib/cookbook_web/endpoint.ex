@@ -16,6 +16,9 @@ defmodule CookbookWeb.Endpoint do
     websocket: [connect_info: [session: @session_options]],
     longpoll: [connect_info: [session: @session_options]]
 
+  # Before logging and sessions, so Fly's frequent health checks stay quiet.
+  plug CookbookWeb.HealthCheck
+
   # Serve at "/" the static files from "priv/static" directory.
   #
   # When code reloading is disabled (e.g., in production),
