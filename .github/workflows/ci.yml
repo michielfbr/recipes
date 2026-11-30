@@ -19,6 +19,7 @@ jobs:
 
     env:
       MIX_ENV: test
+      OP_ENV: dev
       OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
 
     services:

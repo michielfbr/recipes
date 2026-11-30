@@ -27,8 +27,24 @@ jobs:
           # Deploy exactly the commit CI tested, not the default branch.
           ref: ${{ github.event.workflow_run.head_sha }}
 
-      - uses: superfly/flyctl-actions/setup-flyctl@1.6
+      - name: Install Fly CLI
+        uses: superfly/flyctl-actions/setup-flyctl@1.6
 
-      - run: flyctl deploy --remote-only
+      - name: Install 1Password CLI
+        uses: 1password/install-cli-action@v4
+
+      # strip `export` and quotes from .env file, `fly secrets import` wants plain KEY=value lines
+      - name: Sync secrets to Fly
+        run: |
+          op inject -i .env \
+            | sed -E 's/^export //; s/^([A-Za-z_][A-Za-z0-9_]*)="(.*)"$/\1=\2/' \
+            | flyctl secrets import --stage
+        env:
+          OP_ENV: production
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+
+      - name: Deploy to Fly
+        run: flyctl deploy --remote-only
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}

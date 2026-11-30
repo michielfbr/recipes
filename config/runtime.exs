@@ -16,8 +16,9 @@ import Config
 #
 # Alternatively, you can use `mix phx.gen.release` to generate a `bin/server`
 # script that automatically sets the env var above.
-unless System.get_env("ENV_SECRETS_LOADED") == "true" do
-  reraise("Secrets not loaded.\nRun source secrets first.", [])
+
+if config_env() in [:dev, :test] and System.get_env("ENV_SECRETS_LOADED") != "true" do
+  reraise("Secrets not loaded.\nRun `source secrets` first.", [])
 end
 
 if System.get_env("PHX_SERVER") do

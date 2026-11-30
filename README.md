@@ -20,7 +20,7 @@ Now you can visit [`localhost:4000`](http://localhost:4000) from your browser.
 | `OPENROUTER_API_KEY` | Yes, except in tests | [OpenRouter](https://openrouter.ai/settings/keys) API key, used to import recipes from text. The app doesn't start without it. |
 | `RECIPE_IMPORT_MODEL` | No | OpenRouter model used for importing recipes. Defaults to `anthropic/claude-haiku-5.5`. |
 
-In production, `DATABASE_URL`, `SECRET_KEY_BASE` and `PHX_HOST` are needed as well.
+In production, `DATABASE_URL`, `SECRET_KEY_BASE` and `PHX_HOST` are needed as well. `PHX_HOST` is set in `fly.toml`; the secrets are 1Password references in `.env` (vault `recipes_${OP_ENV}`), synced to Fly with `OP_ENV=production` by the CD workflow on every deploy.
 
 Ready to run in production? Please [check our deployment guides](https://hexdocs.pm/phoenix/deployment.html).
 
