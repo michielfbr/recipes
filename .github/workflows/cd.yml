@@ -1,12 +1,21 @@
 name: CD
 
-# Deploys to Fly after CI succeeds on the production branch.
-# Note: workflow_run triggers only fire for workflow files on the default branch (main).
+# Deploys to Fly after CI succeeds on the production branch, or manually via
+# "Run workflow" with any branch, tag or commit SHA (manual runs skip CI).
+# Note: workflow_run and workflow_dispatch triggers only work for workflow files
+# on the default branch (main).
 on:
   workflow_run:
     workflows: [CI]
     types: [completed]
     branches: [production]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or full 40-character commit SHA to deploy
+        required: true
+        default: production
+        type: string
 
 permissions:
   contents: read
@@ -18,14 +27,16 @@ concurrency:
 jobs:
   deploy:
     name: Deploy to Fly
-    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v4
         with:
-          # Deploy exactly the commit CI tested, not the default branch.
-          ref: ${{ github.event.workflow_run.head_sha }}
+          # Deploy the requested ref, or exactly the commit CI tested.
+          ref: ${{ inputs.ref || github.event.workflow_run.head_sha }}
 
       - name: Install Fly CLI
         uses: superfly/flyctl-actions/setup-flyctl@1.6
