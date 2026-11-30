@@ -39,7 +39,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Keep in sync with mise.toml
+      # Keep in sync with mise.toml and Dockerfile
       - uses: erlef/setup-beam@v1
         id: beam
         with:

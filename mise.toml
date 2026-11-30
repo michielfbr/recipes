@@ -1,3 +1,4 @@
+# Keep in sync with Dockerfile and .github/workflows/ci.yml
 [tools]
 elixir = "1.20.4-otp-28"
 erlang = "28.3"

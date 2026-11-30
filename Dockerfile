@@ -17,6 +17,7 @@
 #
 # For finding packages in Debian, search on https://packages.debian.org/.
 
+# Keep in sync with mise.toml and .github/workflows/ci.yml
 ARG ELIXIR_VERSION=1.20.4
 ARG OTP_VERSION=28.3.3
 ARG DEBIAN_VERSION=trixie-20261027-slim
