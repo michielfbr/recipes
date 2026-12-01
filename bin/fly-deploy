@@ -1,0 +1,29 @@
+#!/bin/sh
+# Deploy to Fly, building the image with the Elixir/Erlang versions from mise.toml.
+# Extra arguments are passed on to `flyctl deploy`, e.g. `bin/fly-deploy --remote-only`.
+set -eu
+
+cd -P -- "$(dirname -- "$0")/.."
+
+tool_version() {
+  sed -nE "s/^$1[[:space:]]*=[[:space:]]*\"([^\"]+)\".*/\1/p" mise.toml
+}
+
+elixir_version=$(tool_version elixir)
+# mise uses e.g. 1.20.4-otp-28; the Docker image tag wants just 1.20.4
+elixir_version=${elixir_version%-otp-*}
+otp_version=$(tool_version erlang)
+
+if [ -z "$elixir_version" ] || [ -z "$otp_version" ]; then
+  echo "Could not read elixir/erlang versions from mise.toml" >&2
+  exit 1
+fi
+
+echo "Deploying with Elixir $elixir_version, Erlang/OTP $otp_version"
+
+# --ha=false: create a single machine on first deploy (default is 2); no-op afterwards.
+exec flyctl deploy \
+  --build-arg ELIXIR_VERSION="$elixir_version" \
+  --build-arg OTP_VERSION="$otp_version" \
+  --ha=false \
+  "$@"

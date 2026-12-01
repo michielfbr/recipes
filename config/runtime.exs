@@ -16,8 +16,9 @@ import Config
 #
 # Alternatively, you can use `mix phx.gen.release` to generate a `bin/server`
 # script that automatically sets the env var above.
-unless System.get_env("ENV_SECRETS_LOADED") == "true" do
-  reraise("Secrets not loaded.\nRun source secrets first.", [])
+
+if config_env() in [:dev, :test] and System.get_env("ENV_SECRETS_LOADED") != "true" do
+  reraise("Secrets not loaded.\nRun `source secrets` first.", [])
 end
 
 if System.get_env("PHX_SERVER") do
@@ -53,10 +54,16 @@ if config_env() == :prod do
   # only when the database is reached over a private network without TLS.
   database_ssl = System.get_env("DATABASE_SSL", "true") not in ~w(false 0)
 
+  # See https://docs.fly.io/postgres/client-configuration/ for Fly Managed Postgres.
   config :cookbook, Cookbook.Repo,
     ssl: database_ssl,
     url: database_url,
     pool_size: String.to_integer(System.get_env("POOL_SIZE") || "10"),
+    # On Fly plans above Developer, DATABASE_URL goes through PgBouncer, which doesn't
+    # support named prepared statements in transaction pooling mode.
+    prepare: :unnamed,
+    # Recycle connections (with jitter) before Fly's proxy closes them after 10 minutes.
+    max_lifetime: 540_000..600_000,
     # For machines with several cores, consider starting multiple pools of `pool_size`
     # pool_count: 4,
     socket_options: maybe_ipv6

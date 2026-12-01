@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, production]
   pull_request:
 
 concurrency:
@@ -19,6 +19,7 @@ jobs:
 
     env:
       MIX_ENV: test
+      OP_ENV: dev
       OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
 
     services:
@@ -38,12 +39,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Keep in sync with mise.toml
       - uses: erlef/setup-beam@v1
         id: beam
         with:
-          elixir-version: "1.20.4"
-          otp-version: "28.3"
+          version-file: mise.toml
+          version-type: strict
 
       - name: Install 1Password CLI
         uses: 1password/install-cli-action@v4

@@ -1,3 +1,8 @@
+# Single source of truth for Elixir/Erlang versions, also read by
+# .github/workflows/ci.yml (setup-beam) and bin/fly-deploy (Docker build args).
+# Use exact versions: CI resolves them strictly, and a matching
+# hexpm/elixir:<elixir>-erlang-<erlang>-debian-<DEBIAN_VERSION> image must exist
+# (see the Dockerfile).
 [tools]
 elixir = "1.20.4-otp-28"
-erlang = "28.3"
+erlang = "28.3.3"

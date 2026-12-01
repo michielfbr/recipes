@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+
+cd -P -- "$(dirname -- "$0")"
+
+# Migrations need advisory locks, which PgBouncer's transaction pooling mode
+# breaks. When DATABASE_URL goes through PgBouncer (Fly Managed Postgres plans
+# above Developer), set DIRECT_DATABASE_URL as a Fly secret to migrate directly.
+if [ -n "${DIRECT_DATABASE_URL:-}" ]; then
+  export DATABASE_URL="$DIRECT_DATABASE_URL"
+fi
+
+exec ./cookbook eval Cookbook.Release.migrate
