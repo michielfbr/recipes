@@ -35,6 +35,14 @@ defmodule CookbookWeb.Endpoint do
     only: CookbookWeb.static_paths(),
     raise_on_missing_only: code_reloading?
 
+  # Files of Cookbook.Storage.Local, only configured in development.
+  if uploads_dir = Application.compile_env(:cookbook, [Cookbook.Storage.Local, :dir]) do
+    plug Plug.Static,
+      at: "/uploads",
+      from: uploads_dir,
+      headers: %{"x-content-type-options" => "nosniff"}
+  end
+
   # Code reloading can be explicitly enabled under the
   # :code_reloader configuration of your endpoint.
   if code_reloading? do

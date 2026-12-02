@@ -40,6 +40,37 @@ if config_env() != :test do
     model: System.get_env("RECIPE_IMPORT_MODEL", "anthropic/claude-haiku-5.5")
 end
 
+# The storage bucket. `fly storage create` sets these variables on the app.
+# Without BUCKET_NAME, development stores files on disk (see config/dev.exs).
+# Tests stub the bucket in config/test.exs.
+case {config_env(), System.get_env("BUCKET_NAME")} do
+  {:test, _bucket} ->
+    :ok
+
+  {:prod, nil} ->
+    raise """
+    environment variable BUCKET_NAME is missing.
+    Create a bucket with `fly storage create`, which sets it and the AWS_* variables.
+    """
+
+  {:dev, nil} ->
+    :ok
+
+  {_env, bucket} ->
+    config :cookbook, Cookbook.Storage, adapter: Cookbook.Storage.S3
+
+    config :cookbook, Cookbook.Storage.S3,
+      bucket: bucket,
+      endpoint: System.get_env("AWS_ENDPOINT_URL_S3", "https://fly.storage.tigris.dev"),
+      region: System.get_env("AWS_REGION", "auto"),
+      access_key_id:
+        System.get_env("AWS_ACCESS_KEY_ID") ||
+          raise("environment variable AWS_ACCESS_KEY_ID is missing."),
+      secret_access_key:
+        System.get_env("AWS_SECRET_ACCESS_KEY") ||
+          raise("environment variable AWS_SECRET_ACCESS_KEY is missing.")
+end
+
 if config_env() == :prod do
   database_url =
     System.get_env("DATABASE_URL") ||

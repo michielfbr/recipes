@@ -70,6 +70,11 @@ config :cookbook, CookbookWeb.Endpoint,
 # Enable dev routes for dashboard and mailbox
 config :cookbook, dev_routes: true
 
+# Store files on disk unless config/runtime.exs finds a bucket (BUCKET_NAME).
+# The endpoint serves this directory at /uploads.
+config :cookbook, Cookbook.Storage, adapter: Cookbook.Storage.Local
+config :cookbook, Cookbook.Storage.Local, dir: "tmp/uploads"
+
 # Do not include metadata nor timestamps in development logs
 config :logger, :default_formatter, format: "[$level] $message\n"
 
