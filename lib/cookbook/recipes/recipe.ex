@@ -10,6 +10,7 @@ defmodule Cookbook.Recipes.Recipe do
     field :title, :string
     field :source, :string
     field :cooking_time, CookingTime
+    field :image_key, :string
     embeds_many :steps, Step, on_replace: :delete
 
     has_many :recipe_ingredients, RecipeIngredient,

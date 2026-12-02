@@ -256,4 +256,141 @@ defmodule Cookbook.RecipesTest do
       |> Enum.map(&{&1.no, &1.instructions})
     end
   end
+
+  describe "recipe images" do
+    alias Cookbook.Recipes.Recipe
+
+    import Cookbook.AccountsFixtures, only: [user_scope_fixture: 0]
+    import Cookbook.RecipesFixtures
+
+    @describetag :capture_log
+
+    # Stubs the storage bucket: answers with `status` and sends every request
+    # to the test as {method, path}.
+    defp stub_storage(status \\ 200) do
+      test_pid = self()
+
+      Req.Test.stub(Cookbook.Storage.S3, fn conn ->
+        send(test_pid, {conn.method, conn.request_path})
+        Plug.Conn.send_resp(conn, status, "")
+      end)
+    end
+
+    defp with_image(scope) do
+      recipe = recipe_fixture(scope)
+      stub_storage()
+      {:ok, recipe} = Recipes.put_recipe_image(scope, recipe, "old bytes", "image/png")
+      assert_receive {"PUT", _path}
+      recipe
+    end
+
+    test "put_recipe_image/4 stores the image and its key" do
+      scope = user_scope_fixture()
+      recipe = recipe_fixture(scope)
+      stub_storage()
+
+      assert {:ok, %Recipe{image_key: key}} =
+               Recipes.put_recipe_image(scope, recipe, "jpeg bytes", "image/jpeg")
+
+      assert key =~ ~r"^recipes/#{recipe.id}/[0-9a-f-]{36}\.jpg$"
+      assert_receive {"PUT", "/test-bucket/" <> ^key}
+      assert Recipes.get_recipe!(scope, recipe.id).image_key == key
+    end
+
+    test "put_recipe_image/4 replaces the old image under a new key and deletes the old one" do
+      scope = user_scope_fixture()
+      recipe = with_image(scope)
+      old_key = recipe.image_key
+
+      assert {:ok, %Recipe{image_key: new_key}} =
+               Recipes.put_recipe_image(scope, recipe, "webp bytes", "image/webp")
+
+      assert new_key =~ ~r"\.webp$"
+      refute new_key == old_key
+      assert_receive {"PUT", "/test-bucket/" <> ^new_key}
+      assert_receive {"DELETE", "/test-bucket/" <> ^old_key}
+    end
+
+    test "put_recipe_image/4 broadcasts the update" do
+      scope = user_scope_fixture()
+      recipe = recipe_fixture(scope)
+      stub_storage()
+      Recipes.subscribe_recipes(scope)
+
+      {:ok, %Recipe{image_key: key}} =
+        Recipes.put_recipe_image(scope, recipe, "jpeg bytes", "image/jpeg")
+
+      assert_receive {:updated, %Recipe{image_key: ^key}}
+    end
+
+    test "put_recipe_image/4 keeps the old image when storing fails" do
+      scope = user_scope_fixture()
+      recipe = with_image(scope)
+      stub_storage(500)
+
+      assert {:error, {:status, 500}} =
+               Recipes.put_recipe_image(scope, recipe, "jpeg bytes", "image/jpeg")
+
+      assert Recipes.get_recipe!(scope, recipe.id).image_key == recipe.image_key
+      refute_receive {"DELETE", _path}
+    end
+
+    test "put_recipe_image/4 still succeeds when the old image can't be deleted" do
+      scope = user_scope_fixture()
+      recipe = with_image(scope)
+      test_pid = self()
+
+      Req.Test.stub(Cookbook.Storage.S3, fn conn ->
+        send(test_pid, {conn.method, conn.request_path})
+        Plug.Conn.send_resp(conn, if(conn.method == "DELETE", do: 500, else: 200), "")
+      end)
+
+      assert {:ok, %Recipe{}} =
+               Recipes.put_recipe_image(scope, recipe, "jpeg bytes", "image/jpeg")
+    end
+
+    test "put_recipe_image/4 with invalid scope raises" do
+      scope = user_scope_fixture()
+      recipe = recipe_fixture(scope)
+
+      assert_raise MatchError, fn ->
+        Recipes.put_recipe_image(user_scope_fixture(), recipe, "jpeg bytes", "image/jpeg")
+      end
+    end
+
+    test "remove_recipe_image/2 clears the key and deletes the image" do
+      scope = user_scope_fixture()
+      recipe = with_image(scope)
+      key = recipe.image_key
+
+      assert {:ok, %Recipe{image_key: nil}} = Recipes.remove_recipe_image(scope, recipe)
+      assert_receive {"DELETE", "/test-bucket/" <> ^key}
+      assert Recipes.get_recipe!(scope, recipe.id).image_key == nil
+    end
+
+    test "remove_recipe_image/2 does nothing without an image" do
+      scope = user_scope_fixture()
+      recipe = recipe_fixture(scope)
+
+      assert {:ok, ^recipe} = Recipes.remove_recipe_image(scope, recipe)
+    end
+
+    test "delete_recipe/2 deletes the image too" do
+      scope = user_scope_fixture()
+      recipe = with_image(scope)
+      key = recipe.image_key
+
+      assert {:ok, %Recipe{}} = Recipes.delete_recipe(scope, recipe)
+      assert_receive {"DELETE", "/test-bucket/" <> ^key}
+    end
+
+    test "recipe_image_url/1 is the storage URL, or nil without an image" do
+      scope = user_scope_fixture()
+
+      assert Recipes.recipe_image_url(recipe_fixture(scope)) == nil
+
+      assert "https://storage.test/test-bucket/recipes/" <> _ =
+               scope |> with_image() |> Recipes.recipe_image_url()
+    end
+  end
 end

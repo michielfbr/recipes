@@ -8,6 +8,9 @@ defmodule Cookbook.Recipes do
 
   alias Cookbook.Recipes.{Ingredient, Recipe, RecipeIngredient}
   alias Cookbook.Accounts.Scope
+  alias Cookbook.Storage
+
+  require Logger
 
   # `String.jaro_distance/2` from which two ingredient names are considered
   # similar, e.g. "tomaot" ~ "tomato" (0.94) and "tomato" ~ "tomatoes" (0.92).
@@ -172,8 +175,92 @@ defmodule Cookbook.Recipes do
 
     with {:ok, recipe = %Recipe{}} <-
            Repo.delete(recipe) do
+      delete_stored_image(recipe.image_key)
       broadcast_recipe(scope, {:deleted, recipe})
       {:ok, recipe}
+    end
+  end
+
+  @image_extensions %{"image/jpeg" => "jpg", "image/png" => "png", "image/webp" => "webp"}
+
+  @doc """
+  Stores `data` as the recipe's image, replacing the one it had.
+
+  The image gets a new random key, so its URL changes and browsers don't
+  show a cached old image. The old image is deleted from storage afterwards;
+  if that fails it is only logged.
+
+  `content_type` must be one of #{@image_extensions |> Map.keys() |> Enum.join(", ")}.
+  The data is not checked here.
+
+  ## Examples
+
+      iex> put_recipe_image(scope, recipe, data, "image/jpeg")
+      {:ok, %Recipe{image_key: "recipes/42/f3a1....jpg"}}
+
+  """
+  def put_recipe_image(%Scope{} = scope, %Recipe{} = recipe, data, content_type)
+      when is_binary(data) do
+    true = recipe.user_id == scope.user.id
+    extension = Map.fetch!(@image_extensions, content_type)
+    key = "recipes/#{recipe.id}/#{Ecto.UUID.generate()}.#{extension}"
+
+    with :ok <- Storage.put(key, data, content_type) do
+      case set_image_key(scope, recipe, key) do
+        {:ok, updated} ->
+          delete_stored_image(recipe.image_key)
+          {:ok, updated}
+
+        {:error, changeset} ->
+          delete_stored_image(key)
+          {:error, changeset}
+      end
+    end
+  end
+
+  @doc """
+  Removes the recipe's image, and deletes it from storage.
+
+  ## Examples
+
+      iex> remove_recipe_image(scope, recipe)
+      {:ok, %Recipe{image_key: nil}}
+
+  """
+  def remove_recipe_image(%Scope{} = scope, %Recipe{image_key: nil} = recipe) do
+    true = recipe.user_id == scope.user.id
+    {:ok, recipe}
+  end
+
+  def remove_recipe_image(%Scope{} = scope, %Recipe{} = recipe) do
+    true = recipe.user_id == scope.user.id
+
+    with {:ok, updated} <- set_image_key(scope, recipe, nil) do
+      delete_stored_image(recipe.image_key)
+      {:ok, updated}
+    end
+  end
+
+  @doc """
+  The URL the browser can load the recipe's image from, or `nil` when it has none.
+  """
+  def recipe_image_url(%Recipe{image_key: nil}), do: nil
+  def recipe_image_url(%Recipe{image_key: key}), do: Storage.url(key)
+
+  defp set_image_key(scope, recipe, key) do
+    with {:ok, updated} <- recipe |> Ecto.Changeset.change(image_key: key) |> Repo.update() do
+      broadcast_recipe(scope, {:updated, updated})
+      {:ok, updated}
+    end
+  end
+
+  # An image that fails to delete is left behind in storage, which only costs space.
+  defp delete_stored_image(nil), do: :ok
+
+  defp delete_stored_image(key) do
+    case Storage.delete(key) do
+      :ok -> :ok
+      {:error, reason} -> Logger.warning("Recipe image #{key} not deleted: #{inspect(reason)}")
     end
   end
 
