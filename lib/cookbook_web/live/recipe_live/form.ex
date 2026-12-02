@@ -608,7 +608,7 @@ defmodule CookbookWeb.RecipeLive.Form do
   defp import_error_message(reason, _source) when reason in [:unreachable, :not_found],
     do: "Couldn't open this page."
 
-  defp import_error_message(reason, _source) when reason in [:too_large, :not_html],
+  defp import_error_message(reason, _source) when reason in [:too_large, :wrong_type],
     do: "This page can't be imported."
 
   defp import_error_message(reason, _source) when reason in [:ai_unavailable, :ai_failed],
