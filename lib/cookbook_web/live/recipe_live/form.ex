@@ -280,7 +280,7 @@ defmodule CookbookWeb.RecipeLive.Form do
             >
               <div
                 class="h-full bg-primary transition-[width] duration-200"
-                style="width: \#{@entry.progress}%"
+                style={"width: #{@entry.progress}%"}
               >
               </div>
             </div>

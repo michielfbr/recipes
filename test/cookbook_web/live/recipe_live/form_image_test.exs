@@ -175,6 +175,14 @@ defmodule CookbookWeb.RecipeLive.FormImageTest do
     assert render(index) =~ "the image couldn&#39;t be saved"
   end
 
+  test "shows the upload progress", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/recipes/new")
+
+    view |> image_input("photo.jpg", @jpeg) |> render_upload("photo.jpg", 50)
+
+    assert has_element?(view, ~s(#recipe-image-progress[aria-valuenow="50"] [style="width: 50%"]))
+  end
+
   test "doesn't save while the image is still uploading", %{conn: conn, scope: scope} do
     {:ok, view, _html} = live(conn, ~p"/recipes/new")
 
