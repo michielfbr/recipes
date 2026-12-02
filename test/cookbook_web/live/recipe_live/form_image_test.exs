@@ -194,4 +194,129 @@ defmodule CookbookWeb.RecipeLive.FormImageTest do
     assert has_element?(view, "#recipe-image-error")
     assert Recipes.list_recipes(scope) == []
   end
+
+  describe "image from a URL" do
+    @png <<0x89, "PNG", 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, "IHDR">>
+
+    defp serve_image(content_type \\ "image/png", body \\ @png) do
+      test_pid = self()
+
+      Req.Test.stub(Cookbook.Recipes.Import.Fetcher, fn conn ->
+        send(test_pid, {:fetched, conn.request_path})
+
+        conn
+        |> Plug.Conn.put_resp_content_type(content_type, nil)
+        |> Plug.Conn.send_resp(200, body)
+      end)
+    end
+
+    defp use_url(view, url) do
+      view |> form("#image-url-form", image_url: %{url: url}) |> render_submit()
+      # wait for the download
+      render_async(view)
+    end
+
+    test "downloads the image and stores it when the recipe is saved", %{
+      conn: conn,
+      scope: scope
+    } do
+      serve_image()
+      stub_storage()
+      {:ok, view, _html} = live(conn, ~p"/recipes/new")
+
+      use_url(view, "https://example.com/photo.png")
+
+      assert_receive {:fetched, "/photo.png"}
+      assert has_element?(view, "#recipe-image-preview img[src^='data:image/png;base64,']")
+      refute has_element?(view, "#recipe-image-url")
+
+      save(view)
+
+      [recipe] = Recipes.list_recipes(scope)
+      key = recipe.image_key
+      assert key =~ ~r"\.png$"
+      assert_receive {"PUT", "/test-bucket/" <> ^key}
+    end
+
+    test "the URL field belongs to its own form, not to the recipe form", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/recipes/new")
+
+      assert has_element?(view, "#recipe-form #recipe-image-url-input[form='image-url-form']")
+      assert has_element?(view, "#recipe-image-url-submit[form='image-url-form']")
+    end
+
+    test "shows why an image can't be downloaded", %{conn: conn} do
+      serve_image("text/html", "<html></html>")
+      {:ok, view, _html} = live(conn, ~p"/recipes/new")
+
+      use_url(view, "https://example.com/recipe")
+
+      assert has_element?(view, "#recipe-image-error")
+      refute has_element?(view, "#recipe-image-preview")
+      # keeps the URL to fix it
+      assert has_element?(view, "#recipe-image-url-input[value='https://example.com/recipe']")
+    end
+
+    test "refuses something that isn't a web address", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/recipes/new")
+
+      use_url(view, "not a url")
+
+      assert has_element?(view, "#recipe-image-error")
+      refute_receive {:fetched, _path}
+    end
+
+    test "ignores a blank URL", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/recipes/new")
+
+      view |> form("#image-url-form", image_url: %{url: " "}) |> render_submit()
+
+      refute has_element?(view, "#recipe-image-error")
+      refute_receive {:fetched, _path}
+    end
+
+    test "cancels the downloaded image", %{conn: conn, scope: scope} do
+      serve_image()
+      {:ok, view, _html} = live(conn, ~p"/recipes/new")
+
+      use_url(view, "https://example.com/photo.png")
+      view |> element("#recipe-image-cancel") |> render_click()
+
+      refute has_element?(view, "#recipe-image-preview")
+      assert has_element?(view, "#recipe-image-url")
+
+      save(view)
+
+      assert [%{image_key: nil}] = Recipes.list_recipes(scope)
+    end
+
+    test "an uploaded file replaces the downloaded image", %{conn: conn, scope: scope} do
+      serve_image()
+      stub_storage()
+      {:ok, view, _html} = live(conn, ~p"/recipes/new")
+
+      use_url(view, "https://example.com/photo.png")
+      upload(view, "photo.jpg")
+      view |> form("#recipe-form") |> render_change(%{"_target" => ["image"]})
+
+      save(view)
+
+      [recipe] = Recipes.list_recipes(scope)
+      assert recipe.image_key =~ ~r"\.jpg$"
+    end
+
+    test "replaces the current image with a downloaded one", %{conn: conn, scope: scope} do
+      recipe = recipe_with_image(scope)
+      old_key = recipe.image_key
+      serve_image()
+      {:ok, view, _html} = live(conn, ~p"/recipes/#{recipe}/edit")
+
+      assert has_element?(view, "#recipe-image-url")
+      use_url(view, "https://example.com/photo.png")
+      save(view)
+
+      assert Recipes.get_recipe!(scope, recipe.id).image_key =~ ~r"\.png$"
+      assert_receive {"DELETE", "/test-bucket/" <> ^old_key}
+    end
+  end
 end

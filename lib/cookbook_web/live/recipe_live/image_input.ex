@@ -8,12 +8,19 @@ defmodule CookbookWeb.RecipeLive.ImageInput do
 
   attr :upload, Phoenix.LiveView.UploadConfig, required: true
   attr :image_url, :string, default: nil, doc: "the URL of the recipe's current image"
+  attr :url_image, :map, default: nil, doc: "an image downloaded from a URL, not saved yet"
+  attr :url_form, Phoenix.HTML.Form, required: true, doc: "the form of the image URL field"
+  attr :downloading?, :boolean, default: false
   attr :error, :string, default: nil
 
   @doc """
   The recipe's image: a drop zone to add one, the current image, or a
-  preview of the uploaded one. The file input stays rendered for all three,
-  so the "Replace" button and the drop zone can use it.
+  preview of the uploaded or downloaded one. The file input stays rendered
+  for all of them, so the "Replace" button and the drop zone can use it.
+
+  Below it is a field for the URL of an image to download. It belongs to the
+  `#image-url-form` form, outside the recipe form, so Enter in it doesn't
+  save the recipe.
 
   The section is the drop target, so a file can be dropped on any of them.
   """
@@ -71,6 +78,23 @@ defmodule CookbookWeb.RecipeLive.ImageInput do
               <.icon name="hero-x-mark" class="size-4" />
             </button>
           </figure>
+        <% @url_image -> %>
+          <figure
+            id="recipe-image-preview"
+            class="relative w-full max-w-md overflow-hidden rounded-box border border-base-300 bg-base-200 transition duration-200 starting:opacity-0"
+          >
+            <img src={data_url(@url_image)} alt="" class="aspect-[4/3] w-full object-cover" />
+            <button
+              type="button"
+              id="recipe-image-cancel"
+              phx-click="cancel_image_url"
+              title="Remove image"
+              aria-label="Remove image"
+              class="btn btn-circle btn-sm absolute top-2 right-2 border-0 bg-base-100/90 shadow backdrop-blur transition hover:bg-error hover:text-error-content"
+            >
+              <.icon name="hero-x-mark" class="size-4" />
+            </button>
+          </figure>
         <% @image_url -> %>
           <figure
             id="recipe-image-current"
@@ -116,6 +140,33 @@ defmodule CookbookWeb.RecipeLive.ImageInput do
             <span class="text-xs">JPEG, PNG or WebP, up to {div(ImageFile.max_bytes(), 1_000_000)} MB</span>
           </label>
       <% end %>
+      <div :if={!@entry and !@url_image} id="recipe-image-url" class="mt-2 flex max-w-md gap-2">
+        <div class="flex-1 [&_.fieldset]:mb-0">
+          <.input
+            field={@url_form[:url]}
+            id="recipe-image-url-input"
+            type="url"
+            form="image-url-form"
+            placeholder="…or paste the URL of an image"
+            autocomplete="off"
+            readonly={@downloading?}
+            class={["w-full input input-sm transition", @downloading? && "opacity-60"]}
+          />
+        </div>
+        <button
+          type="submit"
+          form="image-url-form"
+          id="recipe-image-url-submit"
+          class="btn btn-sm btn-soft btn-primary"
+          disabled={@downloading?}
+        >
+          <%= if @downloading? do %>
+            <.icon name="hero-arrow-path" class="size-4 animate-spin" /> Downloading…
+          <% else %>
+            <.icon name="hero-arrow-down-tray" class="size-4" /> Use
+          <% end %>
+        </button>
+      </div>
       <p
         :if={@error}
         id="recipe-image-error"
@@ -128,6 +179,10 @@ defmodule CookbookWeb.RecipeLive.ImageInput do
     </section>
     """
   end
+
+  # Shows a downloaded image before it's stored.
+  defp data_url(%{data: data, content_type: content_type}),
+    do: "data:#{content_type};base64,#{Base.encode64(data)}"
 
   @doc "Whether an image is still uploading."
   def uploading?(upload), do: Enum.any?(upload.entries, &(not &1.done?))

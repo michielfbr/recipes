@@ -57,7 +57,14 @@ defmodule CookbookWeb.RecipeLive.Form do
             phx-debounce="blur"
           />
         </div>
-        <.image_input upload={@uploads.image} image_url={@image_url} error={@image_error} />
+        <.image_input
+          upload={@uploads.image}
+          image_url={@image_url}
+          url_image={@url_image}
+          url_form={@image_url_form}
+          downloading?={@downloading_image?}
+          error={@image_error}
+        />
         <section id="recipe-ingredients" phx-hook=".IngredientRows" class="mt-2 mb-4">
           <h2 class="label mb-1 text-xs">Ingredients</h2>
           <.inputs_for :let={ri} field={@form[:recipe_ingredients]}>
@@ -170,10 +177,10 @@ defmodule CookbookWeb.RecipeLive.Form do
             id="save-recipe"
             phx-disable-with="Saving..."
             variant="primary"
-            disabled={ImageInput.uploading?(@uploads.image)}
+            disabled={image_busy(@uploads.image, @downloading_image?) != nil}
           >
-            <%= if ImageInput.uploading?(@uploads.image) do %>
-              <.icon name="hero-arrow-path" class="size-4 animate-spin" /> Uploading image…
+            <%= if busy = image_busy(@uploads.image, @downloading_image?) do %>
+              <.icon name="hero-arrow-path" class="size-4 animate-spin" /> {busy}…
             <% else %>
               Save Recipe
             <% end %>
@@ -189,6 +196,15 @@ defmodule CookbookWeb.RecipeLive.Form do
             <.icon name="hero-trash" class="size-4" /> Delete
           </button>
         </footer>
+      </.form>
+      <%!-- The image URL field is inside the recipe form, but belongs to this form
+            (with its form attribute), so Enter in it downloads the image. --%>
+      <.form
+        :if={!@import_form and !@import_host}
+        for={@image_url_form}
+        id="image-url-form"
+        phx-submit="fetch_image_url"
+      >
       </.form>
 
       <div
@@ -253,6 +269,9 @@ defmodule CookbookWeb.RecipeLive.Form do
     |> assign(:import_error, nil)
     |> assign(:remove_image?, false)
     |> assign(:image_error, nil)
+    |> assign(:url_image, nil)
+    |> assign(:downloading_image?, false)
+    |> assign(:image_url_form, image_url_form())
     |> allow_upload(:image,
       accept: ~w(.jpg .jpeg .png .webp),
       max_entries: 1,
@@ -344,13 +363,30 @@ defmodule CookbookWeb.RecipeLive.Form do
 
   def handle_event("save", %{"recipe" => recipe_params}, socket) do
     # Enter in a text field submits the form even while the save button is disabled.
-    if ImageInput.uploading?(socket.assigns.uploads.image) do
-      socket |> assign(:image_error, "Wait until the image is uploaded.") |> noreply()
+    if busy = image_busy(socket.assigns.uploads.image, socket.assigns.downloading_image?) do
+      socket |> assign(:image_error, "Wait for the image: #{String.downcase(busy)}.") |> noreply()
     else
       socket
       |> assign(:ingredient_search, nil)
       |> save_recipe(socket.assigns.live_action, recipe_params)
     end
+  end
+
+  def handle_event("fetch_image_url", %{"image_url" => %{"url" => url} = params}, socket) do
+    if String.trim(url) == "" do
+      noreply(socket)
+    else
+      socket
+      |> assign(:image_url_form, image_url_form(params))
+      |> assign(:downloading_image?, true)
+      |> assign(:image_error, nil)
+      |> start_async(:image_url, fn -> ImageFile.fetch(url) end)
+      |> noreply()
+    end
+  end
+
+  def handle_event("cancel_image_url", _params, socket) do
+    socket |> assign(:url_image, nil) |> assign(:image_error, nil) |> noreply()
   end
 
   def handle_event("cancel_image_upload", %{"ref" => ref}, socket) do
@@ -406,6 +442,36 @@ defmodule CookbookWeb.RecipeLive.Form do
   def handle_async(:import, {:exit, reason}, socket) do
     Logger.error("Recipe import crashed: #{inspect(reason)}")
     socket |> import_failed(:ai_failed) |> noreply()
+  end
+
+  # An image picked meanwhile wins over the downloaded one.
+  def handle_async(:image_url, {:ok, {:ok, image}}, socket) do
+    socket = assign(socket, :downloading_image?, false)
+
+    if socket.assigns.uploads.image.entries == [] do
+      socket
+      |> assign(:url_image, image)
+      |> assign(:image_url_form, image_url_form())
+      |> noreply()
+    else
+      noreply(socket)
+    end
+  end
+
+  def handle_async(:image_url, {:ok, {:error, reason}}, socket) do
+    socket
+    |> assign(:downloading_image?, false)
+    |> assign(:image_error, image_error_message(reason))
+    |> noreply()
+  end
+
+  def handle_async(:image_url, {:exit, reason}, socket) do
+    Logger.error("Image download crashed: #{inspect(reason)}")
+
+    socket
+    |> assign(:downloading_image?, false)
+    |> assign(:image_error, image_error_message(:unreachable))
+    |> noreply()
   end
 
   defp import_failed(socket, reason) do
@@ -507,6 +573,10 @@ defmodule CookbookWeb.RecipeLive.Form do
             Recipes.put_recipe_image(scope, recipe, data, content_type)
           end
 
+        [] when socket.assigns.url_image != nil ->
+          %{data: data, content_type: content_type} = socket.assigns.url_image
+          Recipes.put_recipe_image(scope, recipe, data, content_type)
+
         [] when socket.assigns.remove_image? ->
           Recipes.remove_recipe_image(scope, recipe)
 
@@ -563,9 +633,14 @@ defmodule CookbookWeb.RecipeLive.Form do
       Enum.reduce(invalid, socket, fn {entry, _}, s -> cancel_upload(s, :image, entry.ref) end)
 
     cond do
-      errors != [] -> assign(socket, :image_error, image_error_message(hd(errors)))
-      params["_target"] == ["image"] -> assign(socket, :image_error, nil)
-      true -> socket
+      errors != [] ->
+        assign(socket, :image_error, image_error_message(hd(errors)))
+
+      params["_target"] == ["image"] ->
+        socket |> assign(:image_error, nil) |> assign(:url_image, nil)
+
+      true ->
+        socket
     end
   end
 
@@ -576,6 +651,23 @@ defmodule CookbookWeb.RecipeLive.Form do
 
   defp image_error_message(reason) when reason in [:not_accepted, :unsupported],
     do: "Use a JPEG, PNG or WebP image."
+
+  defp image_error_message(:wrong_type), do: "There's no JPEG, PNG or WebP image at this address."
+  defp image_error_message(:invalid_url), do: "That doesn't look like a web address."
+  defp image_error_message(:blocked), do: "This site doesn't allow downloading its images."
+  defp image_error_message(:not_found), do: "There's no image at this address."
+  defp image_error_message(:unreachable), do: "Couldn't download the image."
+
+  # What the image is busy with, if anything.
+  defp image_busy(upload, downloading?) do
+    cond do
+      ImageInput.uploading?(upload) -> "Uploading image"
+      downloading? -> "Downloading image"
+      true -> nil
+    end
+  end
+
+  defp image_url_form(params \\ %{"url" => ""}), do: to_form(params, as: :image_url)
 
   defp assign_form(socket, changeset, opts \\ []) do
     changeset =

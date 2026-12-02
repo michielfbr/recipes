@@ -3,6 +3,8 @@ defmodule Cookbook.Recipes.ImageFileTest do
 
   alias Cookbook.Recipes.ImageFile
 
+  @moduletag :capture_log
+
   doctest ImageFile, import: true
 
   @jpeg <<0xFF, 0xD8, 0xFF, 0xE0, 0, 16, "JFIF", 0>>
@@ -33,6 +35,51 @@ defmodule Cookbook.Recipes.ImageFileTest do
 
       assert ImageFile.check(@jpeg <> :binary.copy(<<0>>, padding + 1)) ==
                {:error, :too_large}
+    end
+  end
+
+  describe "fetch/1" do
+    defp serve(content_type, body) do
+      Req.Test.stub(Cookbook.Recipes.Import.Fetcher, fn conn ->
+        conn
+        |> Plug.Conn.put_resp_content_type(content_type, nil)
+        |> Plug.Conn.send_resp(200, body)
+      end)
+    end
+
+    test "downloads an image and gives its content type from the contents" do
+      serve("image/jpeg", @png)
+
+      assert ImageFile.fetch("https://example.com/photo.jpg") ==
+               {:ok, %{data: @png, content_type: "image/png"}}
+    end
+
+    test "accepts an image sent as a generic download" do
+      serve("application/octet-stream", @webp)
+
+      assert {:ok, %{content_type: "image/webp"}} =
+               ImageFile.fetch("https://cdn.example.com/abc123")
+    end
+
+    test "refuses a page" do
+      serve("text/html", "<html></html>")
+
+      assert ImageFile.fetch("https://example.com/recipe") == {:error, :wrong_type}
+    end
+
+    test "refuses a download that isn't an image" do
+      serve("image/jpeg", "<html></html>")
+
+      assert ImageFile.fetch("https://example.com/photo.jpg") == {:error, :unsupported}
+    end
+
+    test "refuses something that isn't a web address" do
+      assert ImageFile.fetch("not a url") == {:error, :invalid_url}
+      assert ImageFile.fetch("file:///etc/passwd") == {:error, :invalid_url}
+    end
+
+    test "refuses private addresses" do
+      assert ImageFile.fetch("http://localhost/photo.jpg") == {:error, :unreachable}
     end
   end
 end
