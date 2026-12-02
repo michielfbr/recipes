@@ -3,6 +3,7 @@ defmodule CookbookWeb.RecipeLive.Form do
 
   alias Cookbook.Recipes
   alias Cookbook.Recipes.CookingTime
+  alias Cookbook.Recipes.ImageFile
   alias Cookbook.Recipes.Import
   alias Cookbook.Recipes.Import.URL
   alias Cookbook.Recipes.Ingredient
@@ -50,6 +51,7 @@ defmodule CookbookWeb.RecipeLive.Form do
             phx-debounce="blur"
           />
         </div>
+        <.image_input upload={@uploads.image} image_url={@image_url} error={@image_error} />
         <section id="recipe-ingredients" phx-hook=".IngredientRows" class="mt-2 mb-4">
           <h2 class="label mb-1 text-xs">Ingredients</h2>
           <.inputs_for :let={ri} field={@form[:recipe_ingredients]}>
@@ -158,7 +160,18 @@ defmodule CookbookWeb.RecipeLive.Form do
         </p>
         <.input field={@form[:source]} type="text" label="Source" />
         <footer class="flex items-center gap-2">
-          <.button phx-disable-with="Saving..." variant="primary">Save Recipe</.button>
+          <.button
+            id="save-recipe"
+            phx-disable-with="Saving..."
+            variant="primary"
+            disabled={image_uploading?(@uploads.image)}
+          >
+            <%= if image_uploading?(@uploads.image) do %>
+              <.icon name="hero-arrow-path" class="size-4 animate-spin" /> Uploading image…
+            <% else %>
+              Save Recipe
+            <% end %>
+          </.button>
           <.button navigate={return_path(@current_scope, @return_to, @recipe)}>Cancel</.button>
           <button
             :if={@live_action == :edit}
@@ -221,6 +234,127 @@ defmodule CookbookWeb.RecipeLive.Form do
     </Layouts.app>
     """
   end
+
+  attr :upload, Phoenix.LiveView.UploadConfig, required: true
+  attr :image_url, :string, default: nil, doc: "the URL of the recipe's current image"
+  attr :error, :string, default: nil
+
+  # The recipe's image: a drop zone to add one, the current image, or a
+  # preview of the uploaded one. The file input stays rendered for all three,
+  # so the "Replace" button and the drop zone can use it.
+  defp image_input(assigns) do
+    assigns = assign(assigns, :entry, List.first(assigns.upload.entries))
+
+    ~H"""
+    <section
+      id="recipe-image"
+      phx-drop-target={@upload.ref}
+      class="group/drop mt-2 mb-4"
+      aria-labelledby="recipe-image-label"
+    >
+      <h2 id="recipe-image-label" class="label mb-1 text-xs">Image</h2>
+      <.live_file_input upload={@upload} class="sr-only" />
+      <%= cond do %>
+        <% @entry -> %>
+          <figure
+            id="recipe-image-preview"
+            class="relative w-full max-w-md overflow-hidden rounded-box border border-base-300 bg-base-200 transition duration-200 starting:opacity-0"
+          >
+            <.live_img_preview
+              entry={@entry}
+              alt=""
+              class={[
+                "aspect-[4/3] w-full object-cover transition",
+                !@entry.done? && "opacity-70"
+              ]}
+            />
+            <div
+              :if={!@entry.done?}
+              id="recipe-image-progress"
+              role="progressbar"
+              aria-label="Uploading image"
+              aria-valuenow={@entry.progress}
+              aria-valuemin="0"
+              aria-valuemax="100"
+              class="absolute inset-x-0 bottom-0 h-1.5 bg-base-100/60"
+            >
+              <div
+                class="h-full bg-primary transition-[width] duration-200"
+                style="width: \#{@entry.progress}%"
+              >
+              </div>
+            </div>
+            <button
+              type="button"
+              id="recipe-image-cancel"
+              phx-click="cancel_image_upload"
+              phx-value-ref={@entry.ref}
+              title="Remove image"
+              aria-label="Remove image"
+              class="btn btn-circle btn-sm absolute top-2 right-2 border-0 bg-base-100/90 shadow backdrop-blur transition hover:bg-error hover:text-error-content"
+            >
+              <.icon name="hero-x-mark" class="size-4" />
+            </button>
+          </figure>
+        <% @image_url -> %>
+          <figure
+            id="recipe-image-current"
+            class="relative w-full max-w-md overflow-hidden rounded-box border border-base-300 bg-base-200"
+          >
+            <img src={@image_url} alt="" class="aspect-[4/3] w-full object-cover" />
+            <div class="absolute top-2 right-2 flex gap-2">
+              <label
+                for={@upload.ref}
+                id="recipe-image-replace"
+                class="btn btn-sm border-0 bg-base-100/90 shadow backdrop-blur transition hover:bg-base-100"
+              >
+                <.icon name="hero-arrow-path" class="size-4" /> Replace
+              </label>
+              <button
+                type="button"
+                id="recipe-image-remove"
+                phx-click="remove_image"
+                title="Remove image"
+                aria-label="Remove image"
+                class="btn btn-circle btn-sm border-0 bg-base-100/90 shadow backdrop-blur transition hover:bg-error hover:text-error-content"
+              >
+                <.icon name="hero-trash" class="size-4" />
+              </button>
+            </div>
+            <div class="pointer-events-none absolute inset-0 hidden items-center justify-center bg-primary/20 text-sm font-medium text-primary-content backdrop-blur-sm group-[.phx-drop-target-active]/drop:flex">
+              Drop to replace
+            </div>
+          </figure>
+        <% true -> %>
+          <label
+            for={@upload.ref}
+            id="recipe-image-drop"
+            class="flex h-36 w-full max-w-md cursor-pointer flex-col items-center justify-center gap-1.5 rounded-box border-2 border-dashed border-base-300 text-base-content/60 transition hover:border-primary/60 hover:bg-primary/5 hover:text-base-content group-[.phx-drop-target-active]/drop:scale-[1.01] group-[.phx-drop-target-active]/drop:border-primary group-[.phx-drop-target-active]/drop:bg-primary/10"
+          >
+            <.icon name="hero-photo" class="size-8" />
+            <span class="text-sm font-medium">
+              <span class="pointer-coarse:hidden">
+                Drop a photo here or <span class="text-primary">browse</span>
+              </span>
+              <span class="pointer-fine:hidden text-primary">Choose a photo</span>
+            </span>
+            <span class="text-xs">JPEG, PNG or WebP, up to {div(ImageFile.max_bytes(), 1_000_000)} MB</span>
+          </label>
+      <% end %>
+      <p
+        :if={@error}
+        id="recipe-image-error"
+        role="alert"
+        class="mt-1.5 flex items-center gap-2 text-sm text-error"
+      >
+        <.icon name="hero-exclamation-circle" class="size-5" />
+        {@error}
+      </p>
+    </section>
+    """
+  end
+
+  defp image_uploading?(upload), do: Enum.any?(upload.entries, &(not &1.done?))
 
   attr :ri, Phoenix.HTML.Form, required: true
   attr :last?, :boolean, required: true
@@ -460,7 +594,17 @@ defmodule CookbookWeb.RecipeLive.Form do
     |> assign(:import_host, nil)
     |> assign(:reading?, false)
     |> assign(:import_error, nil)
+    |> assign(:remove_image?, false)
+    |> assign(:image_error, nil)
+    |> allow_upload(:image,
+      accept: ~w(.jpg .jpeg .png .webp),
+      max_entries: 1,
+      max_file_size: ImageFile.max_bytes(),
+      auto_upload: true,
+      progress: &handle_image_progress/3
+    )
     |> apply_action(socket.assigns.live_action, params)
+    |> then(&assign(&1, :image_url, Recipes.recipe_image_url(&1.assigns.recipe)))
     |> ok()
   end
 
@@ -522,6 +666,7 @@ defmodule CookbookWeb.RecipeLive.Form do
     socket
     |> assign_form(changeset, action: :validate)
     |> assign_ingredient_search(params)
+    |> validate_image(params)
     |> noreply()
   end
 
@@ -541,9 +686,26 @@ defmodule CookbookWeb.RecipeLive.Form do
   end
 
   def handle_event("save", %{"recipe" => recipe_params}, socket) do
+    # Enter in a text field submits the form even while the save button is disabled.
+    if image_uploading?(socket.assigns.uploads.image) do
+      socket |> assign(:image_error, "Wait until the image is uploaded.") |> noreply()
+    else
+      socket
+      |> assign(:ingredient_search, nil)
+      |> save_recipe(socket.assigns.live_action, recipe_params)
+    end
+  end
+
+  def handle_event("cancel_image_upload", %{"ref" => ref}, socket) do
+    socket |> cancel_upload(:image, ref) |> assign(:image_error, nil) |> noreply()
+  end
+
+  def handle_event("remove_image", _params, socket) do
     socket
-    |> assign(:ingredient_search, nil)
-    |> save_recipe(socket.assigns.live_action, recipe_params)
+    |> assign(:remove_image?, true)
+    |> assign(:image_url, nil)
+    |> assign(:image_error, nil)
+    |> noreply()
   end
 
   def handle_event("confirm_delete", _params, %{assigns: %{live_action: :edit}} = socket) do
@@ -643,6 +805,7 @@ defmodule CookbookWeb.RecipeLive.Form do
     case Recipes.update_recipe(socket.assigns.current_scope, socket.assigns.recipe, recipe_params) do
       {:ok, recipe} ->
         socket
+        |> save_image(recipe)
         |> put_flash(:info, "Recipe updated successfully")
         |> push_navigate(
           to: return_path(socket.assigns.current_scope, socket.assigns.return_to, recipe)
@@ -658,6 +821,7 @@ defmodule CookbookWeb.RecipeLive.Form do
     case Recipes.create_recipe(socket.assigns.current_scope, recipe_params) do
       {:ok, recipe} ->
         socket
+        |> save_image(recipe)
         |> put_flash(:info, "Recipe created successfully")
         |> push_navigate(
           to: return_path(socket.assigns.current_scope, socket.assigns.return_to, recipe)
@@ -668,6 +832,93 @@ defmodule CookbookWeb.RecipeLive.Form do
         socket |> assign_form(changeset) |> noreply()
     end
   end
+
+  # Stores the uploaded image, or removes the image when asked. The recipe
+  # is already saved, so a failure here only shows a message.
+  defp save_image(socket, recipe) do
+    scope = socket.assigns.current_scope
+
+    images =
+      consume_uploaded_entries(socket, :image, fn %{path: path}, _entry ->
+        {:ok, File.read!(path)}
+      end)
+
+    result =
+      case images do
+        [data] ->
+          with {:ok, content_type} <- ImageFile.check(data) do
+            Recipes.put_recipe_image(scope, recipe, data, content_type)
+          end
+
+        [] when socket.assigns.remove_image? ->
+          Recipes.remove_recipe_image(scope, recipe)
+
+        [] ->
+          {:ok, recipe}
+      end
+
+    case result do
+      {:ok, _recipe} ->
+        socket
+
+      {:error, reason} ->
+        Logger.error("Saving the image of recipe #{recipe.id} failed: #{inspect(reason)}")
+        put_flash(socket, :error, "The recipe is saved, but the image couldn't be saved.")
+    end
+  end
+
+  # Checks the contents of an image as soon as it's uploaded, so a file that
+  # isn't really an image is refused before saving. It's checked again when saved.
+  defp handle_image_progress(:image, %{done?: true} = entry, socket) do
+    result =
+      consume_uploaded_entry(socket, entry, fn %{path: path} ->
+        {:postpone, path |> File.open([:read, :binary], &IO.binread(&1, 16)) |> image_head()}
+      end)
+
+    case result do
+      {:ok, _content_type} ->
+        {:noreply, socket}
+
+      {:error, reason} ->
+        socket
+        |> cancel_upload(:image, entry.ref)
+        |> assign(:image_error, image_error_message(reason))
+        |> noreply()
+    end
+  end
+
+  defp handle_image_progress(:image, _entry, socket), do: {:noreply, socket}
+
+  defp image_head({:ok, head}) when is_binary(head), do: ImageFile.check(head)
+  defp image_head(_eof_or_error), do: {:error, :unsupported}
+
+  # Refuses a picked file that is too large or not an image, before it's
+  # uploaded, and shows why.
+  defp validate_image(socket, params) do
+    upload = socket.assigns.uploads.image
+
+    invalid =
+      for entry <- upload.entries, not entry.valid?, do: {entry, upload_errors(upload, entry)}
+
+    errors = upload_errors(upload) ++ Enum.flat_map(invalid, &elem(&1, 1))
+
+    socket =
+      Enum.reduce(invalid, socket, fn {entry, _}, s -> cancel_upload(s, :image, entry.ref) end)
+
+    cond do
+      errors != [] -> assign(socket, :image_error, image_error_message(hd(errors)))
+      params["_target"] == ["image"] -> assign(socket, :image_error, nil)
+      true -> socket
+    end
+  end
+
+  defp image_error_message(:too_large),
+    do: "This image is larger than #{div(ImageFile.max_bytes(), 1_000_000)} MB."
+
+  defp image_error_message(:too_many_files), do: "Choose one image."
+
+  defp image_error_message(reason) when reason in [:not_accepted, :unsupported],
+    do: "Use a JPEG, PNG or WebP image."
 
   defp assign_form(socket, changeset, opts \\ []) do
     changeset =

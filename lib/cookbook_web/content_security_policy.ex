@@ -33,7 +33,8 @@ defmodule CookbookWeb.ContentSecurityPolicy do
         "default-src 'self'",
         "script-src 'self' 'nonce-#{nonce}'",
         "style-src 'self' 'unsafe-inline'",
-        "img-src 'self' data:",
+        # blob: for previews of images before they're uploaded
+        "img-src 'self' data: blob:",
         "font-src 'self' data:",
         "connect-src 'self'",
         "object-src 'none'",
