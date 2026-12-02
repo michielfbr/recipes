@@ -65,6 +65,10 @@ defmodule Cookbook.Storage.S3Test do
     end
   end
 
+  test "origin/0 is the scheme and host of the endpoint, for the content security policy" do
+    assert S3.origin() == "https://storage.test"
+  end
+
   describe "url/2" do
     test "is a signed GET URL for the object, starting at midnight UTC and lasting two days" do
       uri = "recipes/1/photo.jpg" |> S3.url(~U[2026-12-02 15:30:00Z]) |> URI.parse()

@@ -95,7 +95,12 @@ defmodule CookbookWeb.RecipeLive.Index do
         rows={@streams.recipes}
         row_click={fn {_id, recipe} -> JS.navigate(~p"/recipes/#{recipe}") end}
       >
-        <:col :let={{_id, recipe}}>{recipe.title}</:col>
+        <:col :let={{_id, recipe}}>
+          <div class="flex items-center gap-3">
+            <.thumbnail recipe={recipe} />
+            <span>{recipe.title}</span>
+          </div>
+        </:col>
         <:action :let={{_id, recipe}}>
           <div class="sr-only">
             <.link navigate={~p"/recipes/#{recipe}"}>Show</.link>
@@ -104,6 +109,28 @@ defmodule CookbookWeb.RecipeLive.Index do
         </:action>
       </.table>
     </Layouts.app>
+    """
+  end
+
+  attr :recipe, Cookbook.Recipes.Recipe, required: true
+
+  # The original image, scaled down by the browser; loaded once it scrolls into view.
+  defp thumbnail(assigns) do
+    ~H"""
+    <%= if @recipe.image_key do %>
+      <img
+        id={"recipe-thumbnail-#{@recipe.id}"}
+        src={Recipes.recipe_image_url(@recipe)}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        class="size-10 shrink-0 rounded-lg bg-base-200 object-cover"
+      />
+    <% else %>
+      <span class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-base-200 text-base-content/30">
+        <.icon name="hero-photo" class="size-5" />
+      </span>
+    <% end %>
     """
   end
 

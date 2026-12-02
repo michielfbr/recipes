@@ -26,6 +26,12 @@ defmodule Cookbook.Storage do
   @doc "A URL the browser can load the file from."
   @callback url(key()) :: String.t()
 
+  @doc """
+  The origin of the URLs from `c:url/1`, like `"https://fly.storage.tigris.dev"`,
+  or `nil` when they are on this app.
+  """
+  @callback origin() :: String.t() | nil
+
   @doc "Stores `data` under `key`, replacing what was there."
   @spec put(key(), binary(), String.t()) :: :ok | {:error, term()}
   def put(key, data, content_type), do: adapter().put(key, data, content_type)
@@ -37,6 +43,13 @@ defmodule Cookbook.Storage do
   @doc "A URL the browser can load the file from."
   @spec url(key()) :: String.t()
   def url(key), do: adapter().url(key)
+
+  @doc """
+  The origin the browser loads files from, for the content security policy,
+  or `nil` when they are on this app.
+  """
+  @spec origin() :: String.t() | nil
+  def origin, do: adapter().origin()
 
   defp adapter do
     :cookbook |> Application.fetch_env!(__MODULE__) |> Keyword.fetch!(:adapter)

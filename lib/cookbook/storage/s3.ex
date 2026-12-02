@@ -47,6 +47,12 @@ defmodule Cookbook.Storage.S3 do
   @impl true
   def url(key), do: url(key, DateTime.utc_now())
 
+  @impl true
+  def origin do
+    uri = config() |> Keyword.fetch!(:endpoint) |> URI.parse()
+    URI.to_string(%URI{scheme: uri.scheme, host: uri.host, port: uri.port})
+  end
+
   @doc """
   The signed URL for `key` as it is given out at `now`. Every `now` on the
   same UTC day gives the same URL.

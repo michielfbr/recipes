@@ -35,6 +35,10 @@ defmodule Cookbook.Storage.LocalTest do
     assert Local.url("recipes/1/photo.jpg") == "/uploads/recipes/1/photo.jpg"
   end
 
+  test "origin/0 is nil, as the files are served by this app" do
+    assert Local.origin() == nil
+  end
+
   test "refuses keys that point outside the directory" do
     assert_raise ArgumentError, fn -> Local.put("../secrets", "x", "text/plain") end
     assert_raise ArgumentError, fn -> Local.delete("/etc/passwd") end

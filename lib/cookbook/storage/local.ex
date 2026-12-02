@@ -35,6 +35,9 @@ defmodule Cookbook.Storage.Local do
   @impl true
   def url(key), do: "#{@url_prefix}/#{key}"
 
+  @impl true
+  def origin, do: nil
+
   # Keys are made by the app, but never let one point outside the directory.
   defp path!(key) do
     case Path.safe_relative(key) do
