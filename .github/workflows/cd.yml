@@ -1,20 +1,16 @@
 name: CD
 
-# Deploys to Fly after CI succeeds on the production branch, or manually via
-# "Run workflow" with any branch, tag or commit SHA (manual runs skip CI).
-# Note: workflow_run and workflow_dispatch triggers only work for workflow files
-# on the default branch (main).
+# Deploys to Fly when a `v*` tag is pushed (see bin/release), after running CI
+# on the tagged commit. Can also be run by hand via "Run workflow" with a tag or
+# commit SHA, e.g. to roll back to an earlier release (manual runs skip CI).
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-    branches: [production]
+  push:
+    tags: ["v*"]
   workflow_dispatch:
     inputs:
       ref:
-        description: Branch, tag or full 40-character commit SHA to deploy
+        description: Tag or full 40-character commit SHA to deploy
         required: true
-        default: production
         type: string
 
 permissions:
@@ -25,18 +21,34 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  test:
+    name: CI
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/ci.yml
+    secrets: inherit
+
   deploy:
     name: Deploy to Fly
+    needs: test
+    # `always()` lets manual runs deploy even though the test job was skipped.
     if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+      always() &&
+      (needs.test.result == 'success' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v4
         with:
-          # Deploy the requested ref, or exactly the commit CI tested.
-          ref: ${{ inputs.ref || github.event.workflow_run.head_sha }}
+          ref: ${{ inputs.ref || github.ref }}
+          # Full history, to check the commit is on main.
+          fetch-depth: 0
+
+      - name: Check the commit is on main
+        run: |
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::$(git rev-parse --short HEAD) is not on main; only commits on main are deployed."
+            exit 1
+          fi
 
       - name: Install Fly CLI
         uses: superfly/flyctl-actions/setup-flyctl@1.6
