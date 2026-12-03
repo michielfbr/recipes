@@ -1,0 +1,42 @@
+#!/bin/sh
+# Release the current main to production: creates a GitHub release with a
+# tag named after today's date (v2026.12.03, then v2026.12.03.2, ... for later
+# releases that day) and release notes generated from the merged PRs.
+# Pushing the tag starts the CD workflow, which tests and deploys it.
+# Extra arguments are passed on to `gh release create`, e.g. `--title "Recipe images"`.
+set -eu
+
+cd -P -- "$(dirname -- "$0")/.."
+
+# gh authenticates through the 1Password shell plugin, which only defines a shell
+# function, not available in scripts. Use the plugin directly unless a token is set.
+if [ -z "${GH_TOKEN:-}" ] && command -v op >/dev/null 2>&1; then
+  gh() { op plugin run -- gh "$@"; }
+fi
+
+git fetch --quiet --tags origin main
+
+base="v$(date +%Y.%m.%d)"
+tag=$base
+n=1
+while git rev-parse --quiet --verify "refs/tags/$tag" >/dev/null; do
+  n=$((n + 1))
+  tag="$base.$n"
+done
+
+previous=$(git describe --tags --abbrev=0 --match 'v*' origin/main 2>/dev/null || true)
+
+echo "Releasing origin/main ($(git rev-parse --short origin/main)) as $tag"
+if [ -n "$previous" ]; then
+  echo "Changes since $previous:"
+  git log --oneline --no-decorate "$previous..origin/main" | sed 's/^/  /'
+fi
+
+printf 'Deploy to production? [y/N] '
+read -r answer
+case $answer in
+  y | Y | yes) ;;
+  *) echo "Aborted"; exit 0 ;;
+esac
+
+gh release create "$tag" --target "$(git rev-parse origin/main)" --generate-notes "$@"

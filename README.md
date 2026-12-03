@@ -40,7 +40,11 @@ To try the app against a real bucket in development, set `BUCKET_NAME` and the `
 
 ## Deployment
 
-Pushing to the `production` branch deploys to Fly once CI passes. To deploy by hand, use `bin/fly-deploy` (not `fly deploy`): it builds the image with the Elixir/Erlang versions from `mise.toml`, the single place where these versions are set.
+To deploy the current `main`, run `make release` (or `bin/release`). It creates a GitHub release with a tag named after today's date, such as `v2026.12.03` (`v2026.12.03.2` for a second release that day), with notes generated from the merged PRs. Pushing the tag starts the CD workflow, which runs CI on the tagged commit and deploys it to Fly when the tests pass. Only commits on `main` are deployed.
+
+To roll back, or redeploy without running CI, start the CD workflow from the Actions tab ("Run workflow") with the tag to deploy.
+
+To deploy from your own machine, use `bin/fly-deploy` (not `fly deploy`): it builds the image with the Elixir/Erlang versions from `mise.toml`, the single place where these versions are set.
 
 Ready to run in production? Please [check our deployment guides](https://hexdocs.pm/phoenix/deployment.html).
 
