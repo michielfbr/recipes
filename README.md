@@ -15,12 +15,28 @@ Now you can visit [`localhost:4000`](http://localhost:4000) from your browser.
 
 ## Environment variables
 
-| Variable              | Required             | Description                                                                                                                    |
-| --------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `OPENROUTER_API_KEY`  | Yes, except in tests | [OpenRouter](https://openrouter.ai/settings/keys) API key, used to import recipes from text. The app doesn't start without it. |
-| `RECIPE_IMPORT_MODEL` | No                   | OpenRouter model used for importing recipes. Defaults to `anthropic/claude-haiku-5.5`.                                         |
+| Variable                                     | Required             | Description                                                                                                                    |
+| -------------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `OPENROUTER_API_KEY`                         | Yes, except in tests | [OpenRouter](https://openrouter.ai/settings/keys) API key, used to import recipes from text. The app doesn't start without it. |
+| `RECIPE_IMPORT_MODEL`                        | No                   | OpenRouter model used for importing recipes. Defaults to `anthropic/claude-haiku-5.5`.                                         |
+| `BUCKET_NAME`                                | Yes, in production   | Bucket for recipe images. Without it, development stores images in `tmp/uploads` instead.                                      |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | With `BUCKET_NAME`   | Keys for the bucket.                                                                                                           |
+| `AWS_ENDPOINT_URL_S3`                        | No                   | S3 endpoint of the bucket. Defaults to `https://fly.storage.tigris.dev`.                                                       |
+| `AWS_REGION`                                 | No                   | Defaults to `auto`.                                                                                                            |
 
 In production, `DATABASE_URL`, `SECRET_KEY_BASE` and `PHX_HOST` are needed as well. `PHX_HOST` is set in `fly.toml`; the secrets are 1Password references in `.env` (vault `recipes_${OP_ENV}`), synced to Fly with `OP_ENV=production` by the CD workflow on every deploy.
+
+## Recipe images
+
+Recipe images are stored in a private [Tigris](https://fly.io/docs/tigris/) bucket on Fly and shown with signed URLs. The bucket was created with:
+
+```sh
+fly storage create --name recipes-michiel-images --app recipes-michiel
+```
+
+This sets `BUCKET_NAME` and the `AWS_*` variables as secrets on the app directly, not through `.env`: the secret key is shown only once, so it's also kept in 1Password. The CD workflow's secrets sync only adds and updates secrets, so it leaves these alone.
+
+To try the app against a real bucket in development, set `BUCKET_NAME` and the `AWS_*` variables of a separate bucket before starting the server.
 
 ## Deployment
 

@@ -9,6 +9,7 @@ defmodule CookbookWeb.ContentSecurityPolicy do
       <script nonce={@csp_nonce}>...</script>
 
   Inline styles stay allowed, as LiveView and the dev tools use them.
+  Images may also come from the storage bucket, see `Cookbook.Storage.origin/0`.
   """
 
   @behaviour Plug
@@ -33,7 +34,9 @@ defmodule CookbookWeb.ContentSecurityPolicy do
         "default-src 'self'",
         "script-src 'self' 'nonce-#{nonce}'",
         "style-src 'self' 'unsafe-inline'",
-        "img-src 'self' data:",
+        # blob: for previews of images before they're uploaded, and
+        # the storage bucket for recipe images
+        Enum.join(["img-src 'self' data: blob:" | List.wrap(Cookbook.Storage.origin())], " "),
         "font-src 'self' data:",
         "connect-src 'self'",
         "object-src 'none'",

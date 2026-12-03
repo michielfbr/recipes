@@ -22,6 +22,14 @@ defmodule CookbookWeb.RecipeLive.Show do
         </:actions>
       </.header>
 
+      <img
+        :if={@recipe.image_key}
+        id="recipe-image"
+        src={Recipes.recipe_image_url(@recipe)}
+        alt={@recipe.title}
+        class="mb-6 aspect-[16/9] w-full rounded-box bg-base-200 object-cover shadow-sm"
+      />
+
       <p :if={@recipe.cooking_time} id="recipe-cooking-time" class="flex items-center gap-1.5">
         <.icon name="hero-clock" class="size-5 text-base-content/70" />
         <span class="tabular-nums">{CookingTime.format(@recipe.cooking_time)}</span>

@@ -125,7 +125,60 @@ defmodule Cookbook.Recipes.Import.FetcherTest do
 
     test "refuses responses that are not HTML" do
       stub(&Req.Test.json(&1, %{"recipe" => "nope"}))
-      assert Fetcher.fetch("https://example.com/api") == {:error, :not_html}
+      assert Fetcher.fetch("https://example.com/api") == {:error, :wrong_type}
+    end
+  end
+
+  describe "fetch/2 for images" do
+    @image_opts [content_types: ["image/"], max_bytes: 100]
+
+    defp image(conn, body \\ "png bytes") do
+      conn
+      |> Plug.Conn.put_resp_content_type("image/png", nil)
+      |> Plug.Conn.send_resp(200, body)
+    end
+
+    test "returns an image and asks for images" do
+      test_pid = self()
+
+      stub(fn conn ->
+        send(test_pid, {:request, conn})
+        image(conn)
+      end)
+
+      assert Fetcher.fetch("https://example.com/photo.png", @image_opts) == {:ok, "png bytes"}
+
+      assert_receive {:request, conn}
+      assert Plug.Conn.get_req_header(conn, "accept") == ["image/*"]
+    end
+
+    test "refuses an HTML page" do
+      stub(&html/1)
+
+      assert Fetcher.fetch("https://example.com/photo.png", @image_opts) ==
+               {:error, :wrong_type}
+    end
+
+    test "uses the given size limit" do
+      stub(&image(&1, String.duplicate("a", 101)))
+
+      assert Fetcher.fetch("https://example.com/photo.png", @image_opts) ==
+               {:error, :too_large}
+    end
+
+    test "rejects a redirect to a private address" do
+      test_pid = self()
+
+      stub(fn conn ->
+        send(test_pid, {:request, conn.host})
+        redirect(conn, "http://169.254.169.254/latest/meta-data")
+      end)
+
+      assert Fetcher.fetch("https://example.com/photo.png", @image_opts) ==
+               {:error, :unreachable}
+
+      assert_receive {:request, "203.0.113.10"}
+      refute_receive {:request, _}
     end
   end
 

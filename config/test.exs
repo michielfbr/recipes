@@ -40,6 +40,17 @@ config :cookbook, Cookbook.Recipes.Import.Fetcher,
   plug: {Req.Test, Cookbook.Recipes.Import.Fetcher},
   resolver: Cookbook.Recipes.Import.TestResolver
 
+# Stub the storage bucket with Req.Test
+config :cookbook, Cookbook.Storage, adapter: Cookbook.Storage.S3
+
+config :cookbook, Cookbook.Storage.S3,
+  bucket: "test-bucket",
+  endpoint: "https://storage.test",
+  region: "auto",
+  access_key_id: "test-access-key",
+  secret_access_key: "test-secret-key",
+  plug: {Req.Test, Cookbook.Storage.S3}
+
 # Print only warnings and errors during test
 config :logger, level: :warning
 

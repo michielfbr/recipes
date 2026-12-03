@@ -3,9 +3,16 @@ defmodule CookbookWeb.RecipeLive.Form do
 
   alias Cookbook.Recipes
   alias Cookbook.Recipes.CookingTime
+  alias Cookbook.Recipes.ImageFile
   alias Cookbook.Recipes.Import
   alias Cookbook.Recipes.Import.URL
   alias Cookbook.Recipes.Ingredient
+
+  alias CookbookWeb.RecipeLive.ImageInput
+
+  import CookbookWeb.RecipeLive.ImageInput, only: [image_input: 1]
+  import CookbookWeb.RecipeLive.ImportComponents, only: [import_text: 1, import_url: 1]
+  import CookbookWeb.RecipeLive.IngredientRow, only: [ingredient_row: 1]
 
   require Logger
 
@@ -50,6 +57,14 @@ defmodule CookbookWeb.RecipeLive.Form do
             phx-debounce="blur"
           />
         </div>
+        <.image_input
+          upload={@uploads.image}
+          image_url={@image_url}
+          url_image={@url_image}
+          url_form={@image_url_form}
+          downloading?={@downloading_image?}
+          error={@image_error}
+        />
         <section id="recipe-ingredients" phx-hook=".IngredientRows" class="mt-2 mb-4">
           <h2 class="label mb-1 text-xs">Ingredients</h2>
           <.inputs_for :let={ri} field={@form[:recipe_ingredients]}>
@@ -158,7 +173,18 @@ defmodule CookbookWeb.RecipeLive.Form do
         </p>
         <.input field={@form[:source]} type="text" label="Source" />
         <footer class="flex items-center gap-2">
-          <.button phx-disable-with="Saving..." variant="primary">Save Recipe</.button>
+          <.button
+            id="save-recipe"
+            phx-disable-with="Saving..."
+            variant="primary"
+            disabled={image_busy(@uploads.image, @downloading_image?) != nil}
+          >
+            <%= if busy = image_busy(@uploads.image, @downloading_image?) do %>
+              <.icon name="hero-arrow-path" class="size-4 animate-spin" /> {busy}…
+            <% else %>
+              Save Recipe
+            <% end %>
+          </.button>
           <.button navigate={return_path(@current_scope, @return_to, @recipe)}>Cancel</.button>
           <button
             :if={@live_action == :edit}
@@ -170,6 +196,15 @@ defmodule CookbookWeb.RecipeLive.Form do
             <.icon name="hero-trash" class="size-4" /> Delete
           </button>
         </footer>
+      </.form>
+      <%!-- The image URL field is inside the recipe form, but belongs to this form
+            (with its form attribute), so Enter in it downloads the image. --%>
+      <.form
+        :if={!@import_form and !@import_host}
+        for={@image_url_form}
+        id="image-url-form"
+        phx-submit="fetch_image_url"
+      >
       </.form>
 
       <div
@@ -222,234 +257,6 @@ defmodule CookbookWeb.RecipeLive.Form do
     """
   end
 
-  attr :ri, Phoenix.HTML.Form, required: true
-  attr :last?, :boolean, required: true
-  attr :search, :map, doc: "the open ingredient search, if any: `%{index: index, results: [...]}`"
-
-  defp ingredient_row(assigns) do
-    name = assigns.ri[:name]
-    results = if assigns.search[:index] == assigns.ri.index, do: assigns.search.results, else: []
-
-    assigns =
-      assign(assigns,
-        name: name,
-        amount: assigns.ri[:amount],
-        listbox_id: "#{name.id}-options",
-        results: results,
-        name_suggestions: suggestions(assigns.ri, :name),
-        amount_suggestions: suggestions(assigns.ri, :amount)
-      )
-
-    ~H"""
-    <div id={"recipe-ingredient-#{@ri.index}"} class="flex items-start gap-2">
-      <.input field={@ri[:confirmed_name]} type="hidden" />
-      <div class="relative flex-1" data-combobox>
-        <.input
-          field={@name}
-          type="text"
-          placeholder="Ingredient"
-          autocomplete="off"
-          phx-debounce="200"
-          role="combobox"
-          aria-autocomplete="list"
-          aria-controls={@listbox_id}
-          aria-expanded={to_string(@results != [])}
-        />
-        <ul
-          :if={@results != []}
-          id={@listbox_id}
-          role="listbox"
-          class="absolute inset-x-0 top-11 z-10 max-h-60 overflow-auto rounded-box border border-base-300 bg-base-100 py-1 shadow-lg"
-        >
-          <li
-            :for={ingredient <- @results}
-            id={"#{@name.id}-option-#{ingredient.id}"}
-            role="option"
-            aria-selected="false"
-            data-fill-id={@name.id}
-            data-fill-value={ingredient.name}
-            class="cursor-pointer px-3 py-2 text-sm transition-colors hover:bg-base-200 aria-selected:bg-primary aria-selected:text-primary-content"
-          >
-            {ingredient.name}
-          </li>
-        </ul>
-        <div :for={suggestion <- @name_suggestions} class="-mt-1 mb-2 flex flex-wrap gap-2">
-          <button
-            type="button"
-            id={"#{@name.id}-use-suggestion"}
-            class="btn btn-xs btn-primary"
-            data-fill-id={@name.id}
-            data-fill-value={suggestion}
-          >
-            Use {suggestion}
-          </button>
-          <button
-            type="button"
-            id={"#{@name.id}-keep-new"}
-            class="btn btn-xs btn-ghost"
-            data-fill-id={@ri[:confirmed_name].id}
-            data-fill-value={@name.value}
-            data-dispatch-id={@name.id}
-          >
-            Add "{@name.value}" as new ingredient
-          </button>
-        </div>
-      </div>
-      <div class="w-36">
-        <.input field={@amount} type="text" placeholder="250 g" phx-debounce="200" />
-        <button
-          :for={suggestion <- @amount_suggestions}
-          type="button"
-          id={"#{@amount.id}-use-suggestion"}
-          class="btn btn-xs btn-primary -mt-1 mb-2"
-          data-fill-id={@amount.id}
-          data-fill-value={suggestion}
-        >
-          Use {suggestion}
-        </button>
-      </div>
-      <label
-        :if={not @last?}
-        id={"recipe-ingredient-#{@ri.index}-remove"}
-        class="btn btn-ghost btn-square text-base-content/60 transition hover:text-error"
-        title="Remove ingredient"
-      >
-        <input
-          type="checkbox"
-          name="recipe[recipe_ingredients_drop][]"
-          value={@ri.index}
-          class="hidden"
-        />
-        <.icon name="hero-x-mark" class="size-5" />
-      </label>
-      <span :if={@last?} class="w-10 shrink-0"></span>
-    </div>
-    """
-  end
-
-  attr :form, Phoenix.HTML.Form, required: true
-  attr :reading?, :boolean, required: true
-  attr :error, :string, default: nil
-
-  defp import_text(assigns) do
-    ~H"""
-    <.form for={@form} id="import-text-form" phx-change="import_change" phx-submit="import">
-      <.input
-        field={@form[:text]}
-        type="textarea"
-        label="Recipe text"
-        rows="8"
-        required
-        readonly={@reading?}
-        placeholder="Paste the recipe here: the title, ingredients and steps"
-        phx-debounce="200"
-        class={[
-          "w-full textarea sm:min-h-80 font-mono text-sm leading-relaxed transition",
-          @reading? && "opacity-60"
-        ]}
-      />
-
-      <div
-        :if={@error}
-        id="import-error"
-        role="alert"
-        class="mb-4 flex flex-col gap-3 rounded-xl border border-error/30 bg-error/5 p-4 sm:flex-row sm:items-center"
-      >
-        <p class="flex flex-1 items-center gap-2 text-sm">
-          <.icon name="hero-exclamation-triangle" class="size-5 shrink-0 text-error" />
-          {@error}
-        </p>
-        <.button id="import-start-from-scratch" navigate={~p"/recipes/new"} class="btn btn-sm">
-          Start from scratch
-        </.button>
-      </div>
-
-      <.import_reading :if={@reading?}>Reading recipe…</.import_reading>
-
-      <footer class="flex items-center gap-2">
-        <.button
-          id="import-submit"
-          variant="primary"
-          disabled={@reading? or blank?(@form[:text].value)}
-        >
-          <%= if @reading? do %>
-            <.icon name="hero-arrow-path" class="size-4 animate-spin" /> Reading…
-          <% else %>
-            <.icon name="hero-sparkles" class="size-4" /> Read recipe
-          <% end %>
-        </.button>
-        <.button navigate={~p"/recipes"}>Cancel</.button>
-      </footer>
-    </.form>
-    """
-  end
-
-  attr :host, :string, required: true
-  attr :reading?, :boolean, required: true
-  attr :error, :string, default: nil
-
-  defp import_url(assigns) do
-    ~H"""
-    <div id="import-url">
-      <.import_reading :if={@reading?}>Reading recipe from {@host}…</.import_reading>
-
-      <div
-        :if={@error}
-        id="import-error"
-        role="alert"
-        class="mb-4 rounded-xl border border-error/30 bg-error/5 p-4 transition duration-200 starting:opacity-0"
-      >
-        <p class="flex items-start gap-2 text-sm">
-          <.icon name="hero-exclamation-triangle" class="mt-0.5 size-5 shrink-0 text-error" />
-          <span>
-            {@error}
-            <span class="mt-0.5 block text-base-content/60">{@host}</span>
-          </span>
-        </p>
-        <div class="mt-4 flex flex-col gap-2 sm:flex-row">
-          <.button id="import-paste-text" variant="primary" navigate={~p"/recipes/import"}>
-            <.icon name="hero-clipboard-document-list" class="size-4" /> Paste text instead
-          </.button>
-          <.button id="import-start-from-scratch" navigate={~p"/recipes/new"}>
-            Start from scratch
-          </.button>
-        </div>
-      </div>
-
-      <footer :if={@reading?} class="flex items-center gap-2">
-        <.button navigate={~p"/recipes"}>Cancel</.button>
-      </footer>
-    </div>
-    """
-  end
-
-  slot :inner_block, required: true
-
-  defp import_reading(assigns) do
-    ~H"""
-    <div id="import-reading" aria-live="polite" class="mb-4 rounded-xl border border-base-300 p-4">
-      <p class="mb-3 flex items-center gap-2 text-sm font-medium">
-        <.icon name="hero-sparkles" class="size-5 shrink-0 animate-pulse text-primary" />
-        <span class="min-w-0 truncate">{render_slot(@inner_block)}</span>
-      </p>
-      <div class="space-y-2 animate-pulse" aria-hidden="true">
-        <div class="h-4 w-1/2 rounded bg-base-300"></div>
-        <div class="h-3 w-1/3 rounded bg-base-200"></div>
-        <div class="h-3 w-2/5 rounded bg-base-200"></div>
-        <div class="h-3 w-5/6 rounded bg-base-200"></div>
-        <div class="h-3 w-3/4 rounded bg-base-200"></div>
-      </div>
-    </div>
-    """
-  end
-
-  defp blank?(value), do: value in [nil, ""] or String.trim(value) == ""
-
-  # The values suggested by "did you mean" errors on a field.
-  defp suggestions(form, field) do
-    for {^field, {_message, opts}} <- form.errors, suggestion = opts[:suggestion], do: suggestion
-  end
-
   @impl true
   def mount(params, _session, socket) do
     socket
@@ -460,7 +267,20 @@ defmodule CookbookWeb.RecipeLive.Form do
     |> assign(:import_host, nil)
     |> assign(:reading?, false)
     |> assign(:import_error, nil)
+    |> assign(:remove_image?, false)
+    |> assign(:image_error, nil)
+    |> assign(:url_image, nil)
+    |> assign(:downloading_image?, false)
+    |> assign(:image_url_form, image_url_form())
+    |> allow_upload(:image,
+      accept: ~w(.jpg .jpeg .png .webp),
+      max_entries: 1,
+      max_file_size: ImageFile.max_bytes(),
+      auto_upload: true,
+      progress: &handle_image_progress/3
+    )
     |> apply_action(socket.assigns.live_action, params)
+    |> then(&assign(&1, :image_url, Recipes.recipe_image_url(&1.assigns.recipe)))
     |> ok()
   end
 
@@ -522,6 +342,7 @@ defmodule CookbookWeb.RecipeLive.Form do
     socket
     |> assign_form(changeset, action: :validate)
     |> assign_ingredient_search(params)
+    |> validate_image(params)
     |> noreply()
   end
 
@@ -541,9 +362,43 @@ defmodule CookbookWeb.RecipeLive.Form do
   end
 
   def handle_event("save", %{"recipe" => recipe_params}, socket) do
+    # Enter in a text field submits the form even while the save button is disabled.
+    if busy = image_busy(socket.assigns.uploads.image, socket.assigns.downloading_image?) do
+      socket |> assign(:image_error, "Wait for the image: #{String.downcase(busy)}.") |> noreply()
+    else
+      socket
+      |> assign(:ingredient_search, nil)
+      |> save_recipe(socket.assigns.live_action, recipe_params)
+    end
+  end
+
+  def handle_event("fetch_image_url", %{"image_url" => %{"url" => url} = params}, socket) do
+    if String.trim(url) == "" do
+      noreply(socket)
+    else
+      socket
+      |> assign(:image_url_form, image_url_form(params))
+      |> assign(:downloading_image?, true)
+      |> assign(:image_error, nil)
+      |> start_async(:image_url, fn -> ImageFile.fetch(url) end)
+      |> noreply()
+    end
+  end
+
+  def handle_event("cancel_image_url", _params, socket) do
+    socket |> assign(:url_image, nil) |> assign(:image_error, nil) |> noreply()
+  end
+
+  def handle_event("cancel_image_upload", %{"ref" => ref}, socket) do
+    socket |> cancel_upload(:image, ref) |> assign(:image_error, nil) |> noreply()
+  end
+
+  def handle_event("remove_image", _params, socket) do
     socket
-    |> assign(:ingredient_search, nil)
-    |> save_recipe(socket.assigns.live_action, recipe_params)
+    |> assign(:remove_image?, true)
+    |> assign(:image_url, nil)
+    |> assign(:image_error, nil)
+    |> noreply()
   end
 
   def handle_event("confirm_delete", _params, %{assigns: %{live_action: :edit}} = socket) do
@@ -589,6 +444,36 @@ defmodule CookbookWeb.RecipeLive.Form do
     socket |> import_failed(:ai_failed) |> noreply()
   end
 
+  # An image picked meanwhile wins over the downloaded one.
+  def handle_async(:image_url, {:ok, {:ok, image}}, socket) do
+    socket = assign(socket, :downloading_image?, false)
+
+    if socket.assigns.uploads.image.entries == [] do
+      socket
+      |> assign(:url_image, image)
+      |> assign(:image_url_form, image_url_form())
+      |> noreply()
+    else
+      noreply(socket)
+    end
+  end
+
+  def handle_async(:image_url, {:ok, {:error, reason}}, socket) do
+    socket
+    |> assign(:downloading_image?, false)
+    |> assign(:image_error, image_error_message(reason))
+    |> noreply()
+  end
+
+  def handle_async(:image_url, {:exit, reason}, socket) do
+    Logger.error("Image download crashed: #{inspect(reason)}")
+
+    socket
+    |> assign(:downloading_image?, false)
+    |> assign(:image_error, image_error_message(:unreachable))
+    |> noreply()
+  end
+
   defp import_failed(socket, reason) do
     source = if socket.assigns.import_host, do: :url, else: :text
 
@@ -608,7 +493,7 @@ defmodule CookbookWeb.RecipeLive.Form do
   defp import_error_message(reason, _source) when reason in [:unreachable, :not_found],
     do: "Couldn't open this page."
 
-  defp import_error_message(reason, _source) when reason in [:too_large, :not_html],
+  defp import_error_message(reason, _source) when reason in [:too_large, :wrong_type],
     do: "This page can't be imported."
 
   defp import_error_message(reason, _source) when reason in [:ai_unavailable, :ai_failed],
@@ -643,6 +528,7 @@ defmodule CookbookWeb.RecipeLive.Form do
     case Recipes.update_recipe(socket.assigns.current_scope, socket.assigns.recipe, recipe_params) do
       {:ok, recipe} ->
         socket
+        |> save_image(recipe)
         |> put_flash(:info, "Recipe updated successfully")
         |> push_navigate(
           to: return_path(socket.assigns.current_scope, socket.assigns.return_to, recipe)
@@ -658,6 +544,7 @@ defmodule CookbookWeb.RecipeLive.Form do
     case Recipes.create_recipe(socket.assigns.current_scope, recipe_params) do
       {:ok, recipe} ->
         socket
+        |> save_image(recipe)
         |> put_flash(:info, "Recipe created successfully")
         |> push_navigate(
           to: return_path(socket.assigns.current_scope, socket.assigns.return_to, recipe)
@@ -668,6 +555,119 @@ defmodule CookbookWeb.RecipeLive.Form do
         socket |> assign_form(changeset) |> noreply()
     end
   end
+
+  # Stores the uploaded image, or removes the image when asked. The recipe
+  # is already saved, so a failure here only shows a message.
+  defp save_image(socket, recipe) do
+    scope = socket.assigns.current_scope
+
+    images =
+      consume_uploaded_entries(socket, :image, fn %{path: path}, _entry ->
+        {:ok, File.read!(path)}
+      end)
+
+    result =
+      case images do
+        [data] ->
+          with {:ok, content_type} <- ImageFile.check(data) do
+            Recipes.put_recipe_image(scope, recipe, data, content_type)
+          end
+
+        [] when socket.assigns.url_image != nil ->
+          %{data: data, content_type: content_type} = socket.assigns.url_image
+          Recipes.put_recipe_image(scope, recipe, data, content_type)
+
+        [] when socket.assigns.remove_image? ->
+          Recipes.remove_recipe_image(scope, recipe)
+
+        [] ->
+          {:ok, recipe}
+      end
+
+    case result do
+      {:ok, _recipe} ->
+        socket
+
+      {:error, reason} ->
+        Logger.error("Saving the image of recipe #{recipe.id} failed: #{inspect(reason)}")
+        put_flash(socket, :error, "The recipe is saved, but the image couldn't be saved.")
+    end
+  end
+
+  # Checks the contents of an image as soon as it's uploaded, so a file that
+  # isn't really an image is refused before saving. It's checked again when saved.
+  defp handle_image_progress(:image, %{done?: true} = entry, socket) do
+    result =
+      consume_uploaded_entry(socket, entry, fn %{path: path} ->
+        {:postpone, path |> File.open([:read, :binary], &IO.binread(&1, 16)) |> image_head()}
+      end)
+
+    case result do
+      {:ok, _content_type} ->
+        {:noreply, socket}
+
+      {:error, reason} ->
+        socket
+        |> cancel_upload(:image, entry.ref)
+        |> assign(:image_error, image_error_message(reason))
+        |> noreply()
+    end
+  end
+
+  defp handle_image_progress(:image, _entry, socket), do: {:noreply, socket}
+
+  defp image_head({:ok, head}) when is_binary(head), do: ImageFile.check(head)
+  defp image_head(_eof_or_error), do: {:error, :unsupported}
+
+  # Refuses a picked file that is too large or not an image, before it's
+  # uploaded, and shows why.
+  defp validate_image(socket, params) do
+    upload = socket.assigns.uploads.image
+
+    invalid =
+      for entry <- upload.entries, not entry.valid?, do: {entry, upload_errors(upload, entry)}
+
+    errors = upload_errors(upload) ++ Enum.flat_map(invalid, &elem(&1, 1))
+
+    socket =
+      Enum.reduce(invalid, socket, fn {entry, _}, s -> cancel_upload(s, :image, entry.ref) end)
+
+    cond do
+      errors != [] ->
+        assign(socket, :image_error, image_error_message(hd(errors)))
+
+      params["_target"] == ["image"] ->
+        socket |> assign(:image_error, nil) |> assign(:url_image, nil)
+
+      true ->
+        socket
+    end
+  end
+
+  defp image_error_message(:too_large),
+    do: "This image is larger than #{div(ImageFile.max_bytes(), 1_000_000)} MB."
+
+  defp image_error_message(:too_many_files), do: "Choose one image."
+
+  defp image_error_message(reason) when reason in [:not_accepted, :unsupported],
+    do: "Use a JPEG, PNG or WebP image."
+
+  defp image_error_message(:wrong_type), do: "There's no JPEG, PNG or WebP image at this address."
+  defp image_error_message(:invalid_url), do: "That doesn't look like a web address."
+  defp image_error_message(:blocked), do: "This site doesn't allow downloading its images."
+  defp image_error_message(:not_found), do: "There's no image at this address."
+  defp image_error_message(:unreachable), do: "Couldn't download the image."
+
+  # What the image is busy with, if anything.
+  defp image_busy(upload, downloading?) do
+    cond do
+      ImageInput.uploading?(upload) -> "Uploading image"
+      downloading? -> "Downloading image"
+      true -> nil
+    end
+  end
+
+  defp image_url_form(params \\ %{"url" => ""}), do: to_form(params, as: :image_url)
 
   defp assign_form(socket, changeset, opts \\ []) do
     changeset =

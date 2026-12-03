@@ -22,6 +22,12 @@ defmodule CookbookWeb.ContentSecurityPolicyTest do
     end
   end
 
+  test "allows images from the app, previews and the storage bucket", %{conn: conn} do
+    [policy] = conn |> get(~p"/") |> get_resp_header("content-security-policy")
+
+    assert policy =~ "img-src 'self' data: blob: https://storage.test;"
+  end
+
   test "uses a new nonce for every request", %{conn: conn} do
     [policy1] = conn |> get(~p"/") |> get_resp_header("content-security-policy")
     [policy2] = build_conn() |> get(~p"/") |> get_resp_header("content-security-policy")
