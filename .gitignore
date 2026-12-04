@@ -35,3 +35,8 @@ cookbook-*.tar
 npm-debug.log
 /assets/node_modules/
 
+# Local 1Password configuration
+/.op
+
+# Local Claude Code files (plans, settings)
+/.claude
