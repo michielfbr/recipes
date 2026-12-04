@@ -24,13 +24,13 @@ Now you can visit [`localhost:4000`](http://localhost:4000) from your browser.
 | `AWS_ENDPOINT_URL_S3`                        | No                   | S3 endpoint of the bucket. Defaults to `https://fly.storage.tigris.dev`.                                                       |
 | `AWS_REGION`                                 | No                   | Defaults to `auto`.                                                                                                            |
 
-In production, `DATABASE_URL`, `SECRET_KEY_BASE` and `PHX_HOST` are needed as well. `PHX_HOST` is set in `fly.toml`. `DATABASE_URL` is set on the app by attaching the Managed Postgres cluster:
+In production, `DATABASE_URL`, `SECRET_KEY_BASE` and `PHX_HOST` are needed as well. `DATABASE_URL` is set on the app by attaching the Managed Postgres cluster:
 
 ```sh
 fly mpg attach <cluster-id> --app recipes-michiel
 ```
 
-`SECRET_KEY_BASE` is a 1Password reference in `.env` (vault `recipes_${OP_ENV}`), synced to Fly with `OP_ENV=production` by the CD workflow on every deploy.
+`SECRET_KEY_BASE` and `PHX_HOST` are 1Password references in `.env` (vault `recipes_${OP_ENV}`), synced to Fly with `OP_ENV=production` by the CD workflow on every deploy.
 
 ## Recipe images
 
