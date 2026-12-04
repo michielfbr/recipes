@@ -35,3 +35,5 @@ cookbook-*.tar
 npm-debug.log
 /assets/node_modules/
 
+# Local 1Password configuration
+/.op
