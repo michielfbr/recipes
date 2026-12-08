@@ -3,6 +3,7 @@ defmodule CookbookWeb.RecipeLive.Index do
 
   alias Cookbook.Recipes
   alias Cookbook.Recipes.CookingTime
+  alias Cookbook.Recipes.Search
 
   import CookbookWeb.TagComponents, only: [tag_badge: 1]
 
@@ -92,6 +93,49 @@ defmodule CookbookWeb.RecipeLive.Index do
           </.new_recipe_option>
         </div>
       </.modal>
+
+      <.form
+        for={@search_form}
+        id="recipe-search"
+        phx-change="search"
+        phx-submit="search"
+        role="search"
+        class="mb-2"
+      >
+        <div class="relative">
+          <.icon
+            name="hero-magnifying-glass"
+            class="pointer-events-none absolute top-1/2 left-4 z-10 size-5 -translate-y-1/2 text-base-content/40"
+          />
+          <.input
+            field={@search_form[:query]}
+            id="recipe-search-input"
+            type="search"
+            placeholder="Search by title, ingredient or tag"
+            aria-label="Search recipes"
+            autocomplete="off"
+            phx-debounce="300"
+            class="input w-full rounded-full pl-11 transition focus:border-primary"
+          />
+        </div>
+        <p
+          :if={@searching?}
+          id="recipe-search-count"
+          class="px-4 text-sm text-base-content/60"
+          aria-live="polite"
+        >
+          {ngettext("1 recipe found", "%{count} recipes found", @recipe_count)}
+        </p>
+      </.form>
+
+      <div
+        :if={@searching? and @recipe_count == 0}
+        id="recipe-search-empty"
+        class="flex flex-col items-center gap-2 py-12 text-center text-base-content/60"
+      >
+        <.icon name="hero-face-frown" class="size-8 text-base-content/30" />
+        <p>No recipes match “{@search_form[:query].value}”.</p>
+      </div>
 
       <.table
         id="recipes"
@@ -242,11 +286,15 @@ defmodule CookbookWeb.RecipeLive.Index do
     socket
     |> assign(:page_title, "Recipes")
     |> assign(:url_form, to_form(%{"url" => ""}, as: :import))
-    |> stream(:recipes, list_recipes(socket.assigns.current_scope))
+    |> assign_search("")
     |> ok()
   end
 
   @impl true
+  def handle_event("search", %{"search" => %{"query" => query}}, socket) do
+    {:noreply, assign_search(socket, query)}
+  end
+
   def handle_event("import_url", %{"import" => %{"url" => url}}, socket) do
     case String.trim(url) do
       "" -> {:noreply, socket}
@@ -258,11 +306,18 @@ defmodule CookbookWeb.RecipeLive.Index do
   def handle_info({type, %Cookbook.Recipes.Recipe{}}, socket)
       when type in [:created, :updated, :deleted] do
     socket
-    |> stream(:recipes, list_recipes(socket.assigns.current_scope), reset: true)
+    |> assign_search(socket.assigns.search_form[:query].value)
     |> noreply()
   end
 
-  defp list_recipes(current_scope) do
-    Recipes.list_recipes(current_scope)
+  # Shows the recipes matching the query, all of them when it's too short to search.
+  defp assign_search(socket, query) do
+    recipes = Recipes.search_recipes(socket.assigns.current_scope, query)
+
+    socket
+    |> assign(:search_form, to_form(%{"query" => query}, as: :search))
+    |> assign(:searching?, Search.searching?(query))
+    |> assign(:recipe_count, length(recipes))
+    |> stream(:recipes, recipes, reset: true)
   end
 end
