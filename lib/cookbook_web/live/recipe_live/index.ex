@@ -286,13 +286,26 @@ defmodule CookbookWeb.RecipeLive.Index do
     socket
     |> assign(:page_title, "Recipes")
     |> assign(:url_form, to_form(%{"url" => ""}, as: :import))
-    |> assign_search("")
     |> ok()
+  end
+
+  # The query is kept in the URL, so going back to the list shows the same search.
+  @impl true
+  def handle_params(params, _uri, socket) do
+    query =
+      case params do
+        %{"q" => query} when is_binary(query) -> query
+        _ -> ""
+      end
+
+    socket
+    |> assign_search(query)
+    |> noreply()
   end
 
   @impl true
   def handle_event("search", %{"search" => %{"query" => query}}, socket) do
-    {:noreply, assign_search(socket, query)}
+    {:noreply, push_patch(socket, to: search_path(query), replace: true)}
   end
 
   def handle_event("import_url", %{"import" => %{"url" => url}}, socket) do
@@ -308,6 +321,13 @@ defmodule CookbookWeb.RecipeLive.Index do
     socket
     |> assign_search(socket.assigns.search_form[:query].value)
     |> noreply()
+  end
+
+  defp search_path(query) do
+    case String.trim(query) do
+      "" -> ~p"/recipes"
+      _ -> ~p"/recipes?#{[q: query]}"
+    end
   end
 
   # Shows the recipes matching the query, all of them when it's too short to search.

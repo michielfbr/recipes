@@ -81,4 +81,22 @@ defmodule CookbookWeb.RecipeLive.SearchTest do
     assert has_element?(view, "#recipes-#{context.soup.id}")
     refute has_element?(view, "#recipes-#{new.id}")
   end
+
+  test "keeps the query in the URL", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/recipes")
+
+    search(view, "tom")
+    assert_patched(view, ~p"/recipes?q=tom")
+
+    search(view, "  ")
+    assert_patched(view, ~p"/recipes")
+  end
+
+  test "opening the URL with a query shows the search", %{conn: conn} = context do
+    {:ok, view, _html} = live(conn, ~p"/recipes?q=tom")
+
+    assert has_element?(view, "#recipe-search-input[value=tom]")
+    assert has_element?(view, "#recipes-#{context.soup.id}")
+    refute has_element?(view, "#recipes-#{context.pasta.id}")
+  end
 end
