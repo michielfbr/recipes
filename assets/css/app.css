@@ -152,3 +152,9 @@ body:has([data-modal-open]) {
     right: 1rem;
   }
 }
+
+/* A tag's tint, from its color in `--tag`: readable in light and dark theme. */
+@utility tag-tint {
+  background-color: color-mix(in oklab, var(--tag) 16%, transparent);
+  color: color-mix(in oklab, var(--tag) 65%, var(--color-base-content));
+}

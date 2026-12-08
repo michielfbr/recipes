@@ -9,6 +9,7 @@ defmodule Cookbook.Recipes do
   alias Cookbook.Recipes.{Ingredient, Recipe, RecipeIngredient}
   alias Cookbook.Accounts.Scope
   alias Cookbook.Storage
+  alias Cookbook.Tags.Tag
 
   require Logger
 
@@ -49,7 +50,7 @@ defmodule Cookbook.Recipes do
 
   """
   def list_recipes(%Scope{} = scope) do
-    Recipe |> Repo.all_by(user_id: scope.user.id) |> preload_ingredients()
+    Recipe |> Repo.all_by(user_id: scope.user.id) |> preload_associations()
   end
 
   @doc """
@@ -67,7 +68,7 @@ defmodule Cookbook.Recipes do
 
   """
   def get_recipe!(%Scope{} = scope, id) do
-    Recipe |> Repo.get_by!(id: id, user_id: scope.user.id) |> preload_ingredients()
+    Recipe |> Repo.get_by!(id: id, user_id: scope.user.id) |> preload_associations()
   end
 
   @doc """
@@ -85,7 +86,7 @@ defmodule Cookbook.Recipes do
   """
   def get_recipe(%Scope{} = scope, id) do
     case Ecto.Type.cast(:id, id) do
-      {:ok, id} -> Recipe |> Repo.get_by(id: id, user_id: scope.user.id) |> preload_ingredients()
+      {:ok, id} -> Recipe |> Repo.get_by(id: id, user_id: scope.user.id) |> preload_associations()
       :error -> nil
     end
   end
@@ -106,14 +107,16 @@ defmodule Cookbook.Recipes do
     %Recipe{
       user_id: scope.user.id,
       steps: [%Recipe.Step{no: 1, instructions: ""}],
-      recipe_ingredients: []
+      recipe_ingredients: [],
+      tags: []
     }
   end
 
   @doc """
   Creates a recipe.
 
-  Ingredients are matched by name, see `save_recipe/2`.
+  Ingredients are matched by name, see `save_recipe/2`. Tags are set from
+  the ids in `tag_ids`.
 
   ## Examples
 
@@ -128,6 +131,7 @@ defmodule Cookbook.Recipes do
     with {:ok, recipe = %Recipe{}} <-
            %Recipe{}
            |> Recipe.changeset(attrs, scope)
+           |> put_tags(attrs)
            |> save_recipe(&Repo.insert/1) do
       broadcast_recipe(scope, {:created, recipe})
       {:ok, recipe}
@@ -152,6 +156,7 @@ defmodule Cookbook.Recipes do
     with {:ok, recipe = %Recipe{}} <-
            recipe
            |> Recipe.changeset(attrs, scope)
+           |> put_tags(attrs)
            |> save_recipe(&Repo.update/1) do
       broadcast_recipe(scope, {:updated, recipe})
       {:ok, recipe}
@@ -276,7 +281,23 @@ defmodule Cookbook.Recipes do
   def change_recipe(%Scope{} = scope, %Recipe{} = recipe, attrs \\ %{}) do
     true = recipe.user_id == scope.user.id
 
-    Recipe.changeset(recipe, attrs, scope)
+    recipe
+    |> Recipe.changeset(attrs, scope)
+    |> put_tags(attrs)
+  end
+
+  # Sets the tags with the ids in `tag_ids`, when given. Blank ids are
+  # ignored, so a form can send `[""]` for no tags; unknown ids too.
+  defp put_tags(changeset, attrs) do
+    case Map.get(attrs, "tag_ids", Map.get(attrs, :tag_ids)) do
+      nil ->
+        changeset
+
+      ids ->
+        ids = for id <- List.wrap(ids), {:ok, id} <- [Ecto.Type.cast(:id, id)], do: id
+        tags = Repo.all(from t in Tag, where: t.id in ^ids, order_by: t.name)
+        Ecto.Changeset.put_assoc(changeset, :tags, tags)
+    end
   end
 
   def put_empty_last_recipe_step(%Ecto.Changeset{} = changeset) do
@@ -307,7 +328,7 @@ defmodule Cookbook.Recipes do
       |> save.()
     end)
     |> case do
-      {:ok, recipe} -> {:ok, preload_ingredients(recipe)}
+      {:ok, recipe} -> {:ok, preload_associations(recipe)}
       error -> error
     end
   end
@@ -399,9 +420,9 @@ defmodule Cookbook.Recipes do
     |> Repo.insert!(on_conflict: {:replace, [:updated_at]}, conflict_target: :name)
   end
 
-  defp preload_ingredients(recipe_or_recipes) do
+  defp preload_associations(recipe_or_recipes) do
     recipe_or_recipes
-    |> Repo.preload([recipe_ingredients: :ingredient], force: true)
+    |> Repo.preload([:tags, recipe_ingredients: :ingredient], force: true)
     |> put_ingredient_form_fields()
   end
 
