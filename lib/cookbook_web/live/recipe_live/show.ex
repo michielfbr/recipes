@@ -4,6 +4,8 @@ defmodule CookbookWeb.RecipeLive.Show do
   alias Cookbook.Recipes
   alias Cookbook.Recipes.CookingTime
 
+  import CookbookWeb.TagComponents, only: [tag_badge: 1]
+
   on_mount CookbookWeb.RecipeLive.LoadRecipe
 
   @impl true
@@ -21,6 +23,10 @@ defmodule CookbookWeb.RecipeLive.Show do
           </.button>
         </:actions>
       </.header>
+
+      <div :if={@recipe.tags != []} id="recipe-tags" class="mb-4 flex flex-wrap gap-1.5">
+        <.tag_badge :for={tag <- @recipe.tags} id={"recipe-tag-#{tag.id}"} tag={tag} />
+      </div>
 
       <img
         :if={@recipe.image_key}

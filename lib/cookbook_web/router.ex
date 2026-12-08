@@ -65,6 +65,8 @@ defmodule CookbookWeb.Router do
       live "/recipes/import", RecipeLive.Form, :import
       live "/recipes/:id", RecipeLive.Show, :show
       live "/recipes/:id/edit", RecipeLive.Form, :edit
+
+      live "/tags", TagLive.Index, :index
     end
 
     post "/users/update-password", UserSessionController, :update_password

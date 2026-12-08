@@ -7,12 +7,14 @@ defmodule CookbookWeb.RecipeLive.Form do
   alias Cookbook.Recipes.Import
   alias Cookbook.Recipes.Import.URL
   alias Cookbook.Recipes.Ingredient
+  alias Cookbook.Tags
 
   alias CookbookWeb.RecipeLive.ImageInput
 
   import CookbookWeb.RecipeLive.ImageInput, only: [image_input: 1]
   import CookbookWeb.RecipeLive.ImportComponents, only: [import_text: 1, import_url: 1]
   import CookbookWeb.RecipeLive.IngredientRow, only: [ingredient_row: 1]
+  import CookbookWeb.TagComponents, only: [tag_picker: 1]
 
   require Logger
 
@@ -57,6 +59,17 @@ defmodule CookbookWeb.RecipeLive.Form do
             phx-debounce="blur"
           />
         </div>
+        <.tag_picker
+          id="recipe-tags"
+          name={@form[:tag_ids].name <> "[]"}
+          tags={@tags}
+          selected_ids={@selected_tag_ids}
+        >
+          <:empty>
+            No tags yet.
+            <.link href={~p"/tags"} target="_blank" class="link link-primary">Add tags</.link>
+          </:empty>
+        </.tag_picker>
         <.image_input
           upload={@uploads.image}
           image_url={@image_url}
@@ -272,6 +285,7 @@ defmodule CookbookWeb.RecipeLive.Form do
     |> assign(:url_image, nil)
     |> assign(:downloading_image?, false)
     |> assign(:image_url_form, image_url_form())
+    |> assign(:tags, Tags.list_tags(socket.assigns.current_scope))
     |> allow_upload(:image,
       accept: ~w(.jpg .jpeg .png .webp),
       max_entries: 1,
@@ -678,6 +692,10 @@ defmodule CookbookWeb.RecipeLive.Form do
     socket
     |> assign(:form, to_form(changeset, opts))
     |> assign(:ingredient_count, length(Recipes.ingredient_rows(changeset)))
+    |> assign(
+      :selected_tag_ids,
+      changeset |> Ecto.Changeset.get_field(:tags) |> Enum.map(& &1.id)
+    )
   end
 
   defp return_path(_scope, "index", _recipe), do: ~p"/recipes"

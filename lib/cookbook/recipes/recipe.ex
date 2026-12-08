@@ -5,6 +5,7 @@ defmodule Cookbook.Recipes.Recipe do
   alias Cookbook.Recipes.CookingTime
   alias Cookbook.Recipes.RecipeIngredient
   alias Cookbook.Recipes.Recipe.Step
+  alias Cookbook.Tags.Tag
 
   schema "recipes" do
     field :title, :string
@@ -16,6 +17,11 @@ defmodule Cookbook.Recipes.Recipe do
     has_many :recipe_ingredients, RecipeIngredient,
       on_replace: :delete,
       preload_order: [asc: :position]
+
+    many_to_many :tags, Tag,
+      join_through: "recipes_tags",
+      on_replace: :delete,
+      preload_order: [asc: :name]
 
     belongs_to :user, User
 

@@ -4,6 +4,8 @@ defmodule CookbookWeb.RecipeLive.Index do
   alias Cookbook.Recipes
   alias Cookbook.Recipes.CookingTime
 
+  import CookbookWeb.TagComponents, only: [tag_badge: 1]
+
   @impl true
   def render(assigns) do
     ~H"""
@@ -99,7 +101,10 @@ defmodule CookbookWeb.RecipeLive.Index do
         <:col :let={{_id, recipe}}>
           <div class="flex items-center gap-3">
             <.thumbnail recipe={recipe} />
-            <span>{recipe.title}</span>
+            <div class="flex min-w-0 flex-1 items-center gap-2">
+              <span>{recipe.title}</span>
+              <.recipe_tags :if={recipe.tags != []} recipe={recipe} />
+            </div>
           </div>
         </:col>
         <:col :let={{_id, recipe}}>
@@ -119,6 +124,32 @@ defmodule CookbookWeb.RecipeLive.Index do
         </:action>
       </.table>
     </Layouts.app>
+    """
+  end
+
+  attr :recipe, Cookbook.Recipes.Recipe, required: true
+
+  # The tags next to the title: the first 3, then the 4th fading out to show
+  # there are more. They get the space the title leaves, and fade out at the
+  # end when even those don't fit. Hovering the row shows them all.
+  defp recipe_tags(assigns) do
+    ~H"""
+    <div
+      id={"recipe-#{@recipe.id}-tags"}
+      class="flex w-0 min-w-0 flex-1 gap-1 overflow-hidden [mask-image:linear-gradient(to_right,black_calc(100%_-_1.5rem),transparent)] in-[tr:hover]:flex-wrap in-[tr:hover]:[mask-image:none]"
+    >
+      <.tag_badge
+        :for={{tag, index} <- Enum.with_index(@recipe.tags)}
+        id={"recipe-#{@recipe.id}-tag-#{tag.id}"}
+        tag={tag}
+        size="sm"
+        class={[
+          index == 3 &&
+            "[mask-image:linear-gradient(to_right,black,transparent)] in-[tr:hover]:[mask-image:none]",
+          index > 3 && "hidden! in-[tr:hover]:inline-flex!"
+        ]}
+      />
+    </div>
     """
   end
 

@@ -393,4 +393,69 @@ defmodule Cookbook.RecipesTest do
                scope |> with_image() |> Recipes.recipe_image_url()
     end
   end
+
+  describe "recipe tags" do
+    import Cookbook.AccountsFixtures, only: [user_scope_fixture: 0]
+    import Cookbook.RecipesFixtures
+    import Cookbook.TagsFixtures
+
+    setup do
+      scope = user_scope_fixture()
+      # tags are shared, so another user's tags can be used too
+      other_scope = user_scope_fixture()
+
+      %{
+        scope: scope,
+        dessert: tag_fixture(other_scope, name: "Dessert"),
+        snel: tag_fixture(scope, name: "Snel")
+      }
+    end
+
+    test "create_recipe/2 sets the tags from tag_ids, ignoring blank and unknown ids", %{
+      scope: scope,
+      dessert: dessert,
+      snel: snel
+    } do
+      recipe =
+        recipe_fixture(scope, %{
+          tag_ids: ["", "#{snel.id}", "#{dessert.id}", "#{snel.id + 1000}", "abc"]
+        })
+
+      assert recipe.tags == [dessert, snel]
+      assert Recipes.get_recipe!(scope, recipe.id).tags == [dessert, snel]
+      assert Recipes.list_recipes(scope) |> hd() |> Map.fetch!(:tags) == [dessert, snel]
+    end
+
+    test "update_recipe/3 replaces the tags, or keeps them without tag_ids", %{
+      scope: scope,
+      dessert: dessert,
+      snel: snel
+    } do
+      recipe = recipe_fixture(scope, tag_ids: [dessert.id])
+
+      assert {:ok, %{tags: [^dessert]} = recipe} =
+               Recipes.update_recipe(scope, recipe, %{title: "other"})
+
+      assert {:ok, %{tags: [^snel]} = recipe} =
+               Recipes.update_recipe(scope, recipe, %{"tag_ids" => ["", "#{snel.id}"]})
+
+      assert {:ok, %{tags: []}} = Recipes.update_recipe(scope, recipe, %{"tag_ids" => [""]})
+      assert Recipes.get_recipe!(scope, recipe.id).tags == []
+    end
+
+    test "deleting a tag removes it from its recipes", %{scope: scope, dessert: dessert} do
+      recipe = recipe_fixture(scope, tag_ids: [dessert.id])
+
+      {:ok, _} = Cookbook.Tags.delete_tag(scope, dessert)
+
+      assert Recipes.get_recipe!(scope, recipe.id).tags == []
+    end
+
+    test "change_recipe/3 puts the tags of tag_ids in the changeset", %{scope: scope, snel: snel} do
+      changeset =
+        Recipes.change_recipe(scope, Recipes.new_recipe(scope), %{"tag_ids" => ["#{snel.id}"]})
+
+      assert Ecto.Changeset.get_field(changeset, :tags) == [snel]
+    end
+  end
 end
