@@ -6,7 +6,7 @@ defmodule Cookbook.Recipes do
   import Ecto.Query, warn: false
   alias Cookbook.Repo
 
-  alias Cookbook.Recipes.{Ingredient, Recipe, RecipeIngredient}
+  alias Cookbook.Recipes.{Ingredient, Recipe, RecipeIngredient, Search}
   alias Cookbook.Accounts.Scope
   alias Cookbook.Storage
   alias Cookbook.Tags.Tag
@@ -51,6 +51,21 @@ defmodule Cookbook.Recipes do
   """
   def list_recipes(%Scope{} = scope) do
     Recipe |> Repo.all_by(user_id: scope.user.id) |> preload_associations()
+  end
+
+  @doc """
+  Returns the recipes matching a search query, best matches first. See
+  `Cookbook.Recipes.Search` for how they're matched. Without a word to search
+  for, it returns all recipes, like `list_recipes/1`.
+
+  ## Examples
+
+      iex> search_recipes(scope, "tomaat")
+      [%Recipe{}, ...]
+
+  """
+  def search_recipes(%Scope{} = scope, query) do
+    scope |> list_recipes() |> Search.filter(query)
   end
 
   @doc """

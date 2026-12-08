@@ -15,9 +15,25 @@ defmodule CookbookWeb.RecipeLive.Show do
       <.header>
         {@recipe.title}
         <:actions>
-          <.button navigate={~p"/recipes"}>
+          <.button
+            id="back-to-list"
+            navigate={~p"/recipes"}
+            phx-hook=".BackToList"
+            aria-label="Back to recipes"
+          >
             <.icon name="hero-arrow-left" />
           </.button>
+          <script :type={Phoenix.LiveView.ColocatedHook} name=".BackToList">
+            // Goes back to the list as it was left, with its search, like the
+            // browser's back button. The list remembers its path for this
+            // (see RecipeLive.Index's .RememberListPath hook).
+            export default {
+              mounted() {
+                const path = sessionStorage.getItem("recipes-list-path")
+                if (path === "/recipes" || path?.startsWith("/recipes?")) this.el.setAttribute("href", path)
+              },
+            }
+          </script>
           <.button variant="primary" navigate={~p"/recipes/#{@recipe}/edit?return_to=show"}>
             <.icon name="hero-pencil-square" /> Edit
           </.button>

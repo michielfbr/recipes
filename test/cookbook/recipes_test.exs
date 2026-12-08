@@ -20,6 +20,17 @@ defmodule Cookbook.RecipesTest do
       assert Recipes.list_recipes(other_scope) == [other_recipe]
     end
 
+    test "search_recipes/2 searches the scoped recipes" do
+      scope = user_scope_fixture()
+      other_scope = user_scope_fixture()
+      soup = recipe_fixture(scope, %{title: "Tomatensoep"})
+      _pasta = recipe_fixture(scope, %{title: "Pasta"})
+      _other_soup = recipe_fixture(other_scope, %{title: "Tomatensoep"})
+
+      assert Recipes.search_recipes(scope, "tomaten") == [soup]
+      assert length(Recipes.search_recipes(scope, "")) == 2
+    end
+
     test "get_recipe!/2 returns the recipe with given id" do
       scope = user_scope_fixture()
       recipe = recipe_fixture(scope)
