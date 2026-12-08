@@ -150,13 +150,7 @@ defmodule CookbookWeb.RecipeLiveTest do
     end
 
     test "updates recipe in listing", %{conn: conn, recipe: recipe} do
-      {:ok, index_live, _html} = live(conn, ~p"/recipes")
-
-      assert {:ok, form_live, _html} =
-               index_live
-               |> element("#recipes-#{recipe.id} a", "Edit")
-               |> render_click()
-               |> follow_redirect(conn, ~p"/recipes/#{recipe}/edit")
+      {:ok, form_live, _html} = live(conn, ~p"/recipes/#{recipe}/edit")
 
       assert render(form_live) =~ "Edit Recipe"
 
@@ -181,10 +175,19 @@ defmodule CookbookWeb.RecipeLiveTest do
       refute has_element?(index_live, "table thead")
     end
 
-    test "has no delete action", %{conn: conn, recipe: recipe} do
+    test "has no edit or delete action", %{conn: conn, recipe: recipe} do
       {:ok, index_live, _html} = live(conn, ~p"/recipes")
 
+      refute has_element?(index_live, ~s(#recipes-#{recipe.id} a[href$="/edit"]))
       refute has_element?(index_live, "#recipes-#{recipe.id} a", "Delete")
+    end
+
+    test "shows the cooking time when there is one", %{conn: conn, scope: scope, recipe: recipe} do
+      timed = recipe_fixture(scope, %{cooking_time: "1:30"})
+      {:ok, index_live, _html} = live(conn, ~p"/recipes")
+
+      assert index_live |> element("#recipe-cooking-time-#{timed.id}") |> render() =~ "1:30"
+      refute has_element?(index_live, "#recipe-cooking-time-#{recipe.id}")
     end
   end
 

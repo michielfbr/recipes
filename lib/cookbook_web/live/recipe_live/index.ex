@@ -2,6 +2,7 @@ defmodule CookbookWeb.RecipeLive.Index do
   use CookbookWeb, :live_view
 
   alias Cookbook.Recipes
+  alias Cookbook.Recipes.CookingTime
 
   @impl true
   def render(assigns) do
@@ -101,11 +102,20 @@ defmodule CookbookWeb.RecipeLive.Index do
             <span>{recipe.title}</span>
           </div>
         </:col>
+        <:col :let={{_id, recipe}}>
+          <span
+            :if={recipe.cooking_time}
+            id={"recipe-cooking-time-#{recipe.id}"}
+            class="flex items-center justify-end gap-2 text-sm whitespace-nowrap text-base-content/50"
+          >
+            <.icon name="hero-clock" class="size-4" />
+            <span class="tabular-nums">{CookingTime.format(recipe.cooking_time)}</span>
+          </span>
+        </:col>
         <:action :let={{_id, recipe}}>
           <div class="sr-only">
             <.link navigate={~p"/recipes/#{recipe}"}>Show</.link>
           </div>
-          <.link navigate={~p"/recipes/#{recipe}/edit"}>Edit</.link>
         </:action>
       </.table>
     </Layouts.app>
