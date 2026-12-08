@@ -94,16 +94,18 @@ defmodule CookbookWeb.RecipeLive.Index do
         </div>
       </.modal>
 
+      <%!-- As wide as the recipe titles in the table (without the thumbnail
+           and the Edit column), but centered. --%>
       <.form
         for={@search_form}
         id="recipe-search"
         phx-change="search"
         phx-submit="search"
         role="search"
-        class="mb-2"
+        class="mb-2 px-18"
         phx-hook=".RememberListPath"
       >
-        <div class="relative">
+        <div class="group relative">
           <.icon
             name="hero-magnifying-glass"
             class="pointer-events-none absolute top-1/2 left-4 z-10 size-5 -translate-y-1/2 text-base-content/40"
@@ -116,8 +118,32 @@ defmodule CookbookWeb.RecipeLive.Index do
             aria-label="Search recipes"
             autocomplete="off"
             phx-debounce="300"
-            class="input w-full rounded-full pl-11 transition focus:border-primary"
+            class="input w-full rounded-full pr-10 pl-11 transition focus:border-primary [&::-webkit-search-cancel-button]:appearance-none"
           />
+          <%!-- Replaces the browser's own clear button, which differs per browser.
+               Hidden while the field is empty, which shows the placeholder. --%>
+          <button
+            type="button"
+            id="recipe-search-clear"
+            phx-hook=".ClearSearch"
+            aria-label="Clear search"
+            class="absolute top-1/2 right-2 z-10 flex -translate-y-1/2 cursor-pointer rounded-full text-base-content/40 transition hover:scale-110 hover:text-base-content/70 focus-visible:outline-2 focus-visible:outline-primary group-has-[input:placeholder-shown]:hidden"
+          >
+            <.icon name="hero-x-circle-solid" class="size-6" />
+          </button>
+          <script :type={Phoenix.LiveView.ColocatedHook} name=".ClearSearch">
+            // Empties the field and submits right away, skipping the debounce.
+            export default {
+              mounted() {
+                this.el.addEventListener("click", () => {
+                  const input = document.getElementById("recipe-search-input")
+                  input.value = ""
+                  input.focus()
+                  input.form.requestSubmit()
+                })
+              },
+            }
+          </script>
         </div>
         <p
           :if={@searching?}

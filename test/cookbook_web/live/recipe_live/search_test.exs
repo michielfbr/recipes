@@ -110,4 +110,10 @@ defmodule CookbookWeb.RecipeLive.SearchTest do
     {:ok, show, _html} = live(conn, ~p"/recipes/#{context.soup}")
     assert has_element?(show, "#back-to-list[phx-hook][href='/recipes']")
   end
+
+  test "has a button to clear the search", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/recipes")
+
+    assert has_element?(view, "#recipe-search-clear[type=button][phx-hook]")
+  end
 end
