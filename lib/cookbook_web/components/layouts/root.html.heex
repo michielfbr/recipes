@@ -48,7 +48,18 @@
             {@current_scope.user.email}
           </li>
           <li>
-            <.link href={~p"/users/settings"}>Settings</.link>
+            <button
+              type="button"
+              id="settings-menu-button"
+              popovertarget="settings-menu"
+              class="flex items-center gap-1.5"
+            >
+              <.icon name="hero-cog-6-tooth" class="size-4" /> Settings
+              <.icon
+                name="hero-chevron-down-micro"
+                class="size-4 opacity-60 transition-transform duration-150 [nav:has(#settings-menu:popover-open)_&]:rotate-180"
+              />
+            </button>
           </li>
           <li>
             <.link href={~p"/users/log-out"} method="delete">Log out</.link>
@@ -59,6 +70,27 @@
           </li>
         <% end %>
       </ul>
+      <div
+        :if={@current_scope}
+        id="settings-menu"
+        popover
+        class="w-48 rounded-box border border-base-300 bg-base-100 p-1.5 shadow-lg"
+      >
+        <.link
+          href={~p"/tags"}
+          id="settings-menu-tags"
+          class="flex items-center gap-2.5 rounded-field px-3 py-2 text-sm transition-colors hover:bg-base-200 focus-visible:bg-base-200 focus-visible:outline-none"
+        >
+          <.icon name="hero-tag" class="size-4 text-base-content/60" /> Tags
+        </.link>
+        <.link
+          href={~p"/users/settings"}
+          id="settings-menu-account"
+          class="flex items-center gap-2.5 rounded-field px-3 py-2 text-sm transition-colors hover:bg-base-200 focus-visible:bg-base-200 focus-visible:outline-none"
+        >
+          <.icon name="hero-user-circle" class="size-4 text-base-content/60" /> Account
+        </.link>
+      </div>
     </nav>
     {@inner_content}
   </body>
