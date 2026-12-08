@@ -11,18 +11,67 @@ defmodule CookbookWeb.RecipeLive.Index do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope}>
-      <.header>
-        Recipes
-        <:actions>
-          <.button
-            id="new-recipe"
-            variant="primary"
-            phx-click={show_modal("new-recipe-modal")}
-          >
-            <.icon name="hero-plus" /> New
-          </.button>
-        </:actions>
-      </.header>
+      <header id="recipes-header" class="flex items-center gap-4 pb-4">
+        <h1 class="sr-only">Recipes</h1>
+        <.form
+          for={@search_form}
+          id="recipe-search"
+          phx-change="search"
+          phx-submit="search"
+          role="search"
+          class="min-w-0 flex-1 [&_.fieldset]:mb-0"
+          phx-hook=".RememberListPath"
+        >
+          <div class="group relative">
+            <.icon
+              name="hero-magnifying-glass"
+              class="pointer-events-none absolute top-1/2 left-4 z-10 size-5 -translate-y-1/2 text-base-content/40"
+            />
+            <.input
+              field={@search_form[:query]}
+              id="recipe-search-input"
+              type="search"
+              placeholder="Search by title, ingredient or tag"
+              aria-label="Search recipes"
+              autocomplete="off"
+              phx-debounce="300"
+              class="input w-full rounded-full pr-10 pl-11 transition focus:border-primary [&::-webkit-search-cancel-button]:appearance-none"
+            />
+            <%!-- Replaces the browser's own clear button, which differs per browser.
+                 Hidden while the field is empty, which shows the placeholder. --%>
+            <button
+              type="button"
+              id="recipe-search-clear"
+              phx-hook=".ClearSearch"
+              aria-label="Clear search"
+              class="absolute top-1/2 right-2 z-10 flex -translate-y-1/2 cursor-pointer rounded-full text-base-content/40 transition hover:scale-110 hover:text-base-content/70 focus-visible:outline-2 focus-visible:outline-primary group-has-[input:placeholder-shown]:hidden"
+            >
+              <.icon name="hero-x-circle-solid" class="size-6" />
+            </button>
+            <script :type={Phoenix.LiveView.ColocatedHook} name=".ClearSearch">
+              // Empties the field and submits right away, skipping the debounce.
+              export default {
+                mounted() {
+                  this.el.addEventListener("click", () => {
+                    const input = document.getElementById("recipe-search-input")
+                    input.value = ""
+                    input.focus()
+                    input.form.requestSubmit()
+                  })
+                },
+              }
+            </script>
+          </div>
+        </.form>
+        <.button
+          id="new-recipe"
+          variant="primary"
+          class="btn btn-primary flex-none rounded-full"
+          phx-click={show_modal("new-recipe-modal")}
+        >
+          <.icon name="hero-plus" /> New
+        </.button>
+      </header>
 
       <.modal id="new-recipe-modal" title="New recipe">
         <:subtitle>How do you want to start?</:subtitle>
@@ -93,59 +142,6 @@ defmodule CookbookWeb.RecipeLive.Index do
           </.new_recipe_option>
         </div>
       </.modal>
-
-      <%!-- As wide as the recipe titles in the table (without the thumbnail
-           and the Edit column), but centered. --%>
-      <.form
-        for={@search_form}
-        id="recipe-search"
-        phx-change="search"
-        phx-submit="search"
-        role="search"
-        class="mb-2 px-18"
-        phx-hook=".RememberListPath"
-      >
-        <div class="group relative">
-          <.icon
-            name="hero-magnifying-glass"
-            class="pointer-events-none absolute top-1/2 left-4 z-10 size-5 -translate-y-1/2 text-base-content/40"
-          />
-          <.input
-            field={@search_form[:query]}
-            id="recipe-search-input"
-            type="search"
-            placeholder="Search by title, ingredient or tag"
-            aria-label="Search recipes"
-            autocomplete="off"
-            phx-debounce="300"
-            class="input w-full rounded-full pr-10 pl-11 transition focus:border-primary [&::-webkit-search-cancel-button]:appearance-none"
-          />
-          <%!-- Replaces the browser's own clear button, which differs per browser.
-               Hidden while the field is empty, which shows the placeholder. --%>
-          <button
-            type="button"
-            id="recipe-search-clear"
-            phx-hook=".ClearSearch"
-            aria-label="Clear search"
-            class="absolute top-1/2 right-2 z-10 flex -translate-y-1/2 cursor-pointer rounded-full text-base-content/40 transition hover:scale-110 hover:text-base-content/70 focus-visible:outline-2 focus-visible:outline-primary group-has-[input:placeholder-shown]:hidden"
-          >
-            <.icon name="hero-x-circle-solid" class="size-6" />
-          </button>
-          <script :type={Phoenix.LiveView.ColocatedHook} name=".ClearSearch">
-            // Empties the field and submits right away, skipping the debounce.
-            export default {
-              mounted() {
-                this.el.addEventListener("click", () => {
-                  const input = document.getElementById("recipe-search-input")
-                  input.value = ""
-                  input.focus()
-                  input.form.requestSubmit()
-                })
-              },
-            }
-          </script>
-        </div>
-      </.form>
 
       <script :type={Phoenix.LiveView.ColocatedHook} name=".RememberListPath">
         // Remembers the list's path with its search, for the Back button on a
