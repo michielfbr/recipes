@@ -33,7 +33,6 @@ defmodule CookbookWeb.RecipeLive.SearchTest do
 
     assert has_element?(view, "#recipes-#{context.soup.id}")
     assert has_element?(view, "#recipes-#{context.pasta.id}")
-    refute has_element?(view, "#recipe-search-count")
   end
 
   test "shows only the matching recipes", %{conn: conn} = context do
@@ -43,7 +42,6 @@ defmodule CookbookWeb.RecipeLive.SearchTest do
 
     assert has_element?(view, "#recipes-#{context.soup.id}")
     refute has_element?(view, "#recipes-#{context.pasta.id}")
-    assert has_element?(view, "#recipe-search-count", "1 recipe found")
 
     search(view, "snel")
 
@@ -59,7 +57,6 @@ defmodule CookbookWeb.RecipeLive.SearchTest do
     search(view, "kip")
 
     assert has_element?(view, "#recipe-search-empty")
-    assert has_element?(view, "#recipe-search-count", "0 recipes found")
   end
 
   test "submitting searches too", %{conn: conn} = context do

@@ -145,14 +145,6 @@ defmodule CookbookWeb.RecipeLive.Index do
             }
           </script>
         </div>
-        <p
-          :if={@searching?}
-          id="recipe-search-count"
-          class="px-4 text-sm text-base-content/60"
-          aria-live="polite"
-        >
-          {ngettext("1 recipe found", "%{count} recipes found", @recipe_count)}
-        </p>
       </.form>
 
       <script :type={Phoenix.LiveView.ColocatedHook} name=".RememberListPath">
