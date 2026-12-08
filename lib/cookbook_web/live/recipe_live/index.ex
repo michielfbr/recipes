@@ -101,6 +101,7 @@ defmodule CookbookWeb.RecipeLive.Index do
         phx-submit="search"
         role="search"
         class="mb-2"
+        phx-hook=".RememberListPath"
       >
         <div class="relative">
           <.icon
@@ -127,6 +128,18 @@ defmodule CookbookWeb.RecipeLive.Index do
           {ngettext("1 recipe found", "%{count} recipes found", @recipe_count)}
         </p>
       </.form>
+
+      <script :type={Phoenix.LiveView.ColocatedHook} name=".RememberListPath">
+        // Remembers the list's path with its search, for the Back button on a
+        // recipe to return to (see RecipeLive.Show's .BackToList hook).
+        export default {
+          mounted() {
+            this.handleEvent("remember-list-path", ({path}) => {
+              sessionStorage.setItem("recipes-list-path", path)
+            })
+          },
+        }
+      </script>
 
       <div
         :if={@searching? and @recipe_count == 0}
@@ -300,6 +313,7 @@ defmodule CookbookWeb.RecipeLive.Index do
 
     socket
     |> assign_search(query)
+    |> push_event("remember-list-path", %{path: search_path(query)})
     |> noreply()
   end
 

@@ -99,4 +99,15 @@ defmodule CookbookWeb.RecipeLive.SearchTest do
     assert has_element?(view, "#recipes-#{context.soup.id}")
     refute has_element?(view, "#recipes-#{context.pasta.id}")
   end
+
+  test "remembers the list's path for the Back button on a recipe", %{conn: conn} = context do
+    {:ok, view, _html} = live(conn, ~p"/recipes")
+    assert_push_event(view, "remember-list-path", %{path: "/recipes"})
+
+    search(view, "tom")
+    assert_push_event(view, "remember-list-path", %{path: "/recipes?q=tom"})
+
+    {:ok, show, _html} = live(conn, ~p"/recipes/#{context.soup}")
+    assert has_element?(show, "#back-to-list[phx-hook][href='/recipes']")
+  end
 end
